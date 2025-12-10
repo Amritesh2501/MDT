@@ -1,0 +1,2919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SASP MDT System (Local)</title>
+    <style>
+        :root {
+            /* Modern Slate Palette */
+            --bg-app: #0f172a;      /* Slate 900 */
+            --bg-panel: #1e293b;    /* Slate 800 */
+            --bg-card: #334155;     /* Slate 700 */
+            --bg-header: #1e293b;
+            --border: #475569;      /* Slate 600 */
+            
+            --text-main: #f8fafc;   /* Slate 50 */
+            --text-muted: #94a3b8;  /* Slate 400 */
+            
+            --accent-primary: #3b82f6; /* Blue 500 */
+            --accent-hover: #2563eb;   /* Blue 600 */
+            --accent-gradient: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            
+            --status-available: #10b981; /* Emerald 500 */
+            --status-busy: #f59e0b;      /* Amber 500 */
+            --status-offline: #ef4444;   /* Red 500 */
+            --status-panic: #dc2626;     /* Red 600 */
+            
+            /* Priorities */
+            --prio-crit: #dc2626;
+            --prio-high: #f97316;
+            --prio-med: #eab308;
+            --prio-low: #10b981;
+
+            --font-mono: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+            --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            
+            --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+            --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        }
+
+        * { box-sizing: border-box; user-select: none; outline: none; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg-app); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-app);
+            color: var(--text-main);
+            font-family: var(--font-ui);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            font-size: 14px;
+        }
+
+        /* --- Animations --- */
+        @keyframes pulse-red { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); border-color: var(--status-panic); } 50% { border-color: white; } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); border-color: var(--status-panic); } }
+        @keyframes pulse-yellow { 0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); border-color: var(--status-busy); } 50% { border-color: white; } 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); border-color: var(--status-busy); } }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideInRight { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes scaleUp { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        .anim-fade { animation: fadeIn 0.3s ease-out forwards; }
+        .anim-slide { animation: slideInRight 0.3s ease-out forwards; }
+        .anim-scale { animation: scaleUp 0.2s ease-out forwards; }
+
+        /* --- Header --- */
+        #app-header {
+            height: 64px;
+            background-color: var(--bg-header);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            padding: 0 24px;
+            justify-content: space-between; 
+            box-shadow: var(--shadow-sm);
+            z-index: 10;
+            flex-shrink: 0;
+            position: relative; /* Needed for center absolute positioning */
+        }
+
+        .header-left { 
+            display: flex; 
+            align-items: center; 
+            gap: 15px;
+            flex-shrink: 0; 
+        }
+
+        /* New: Center section for Rank/Name */
+        .header-center { 
+            display: flex; 
+            align-items: center; 
+            gap: 20px; 
+            position: absolute; 
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        .brand-logo { width: 40px; height: 40px; color: var(--accent-primary); }
+
+        .brand-text { 
+            font-weight: 800; 
+            font-size: 1.4rem; 
+            letter-spacing: 0.5px; 
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            line-height: 1;
+        }
+        .brand-sub { font-size: 0.75rem; color: var(--text-muted); font-weight: 500; letter-spacing: 2px; margin-top: 2px; }
+
+        .header-controls { 
+            display: flex; 
+            align-items: center; 
+            gap: 20px; 
+            flex-shrink: 0;
+        } 
+        
+        #clock-time { 
+            font-family: var(--font-mono); 
+            font-size: 1.1rem; 
+            color: var(--text-main); 
+            font-weight: 600;
+        }
+
+        .status-dropdown { position: relative; cursor: pointer; }
+        .current-status { 
+            padding: 8px 16px; 
+            border-radius: 6px; 
+            font-weight: 700; 
+            background: var(--bg-app); 
+            min-width: 120px; 
+            text-align: center; 
+            border: 1px solid var(--border);
+            transition: all 0.2s;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .current-status:hover { border-color: var(--text-muted); }
+        
+        .status-menu {
+            position: absolute;
+            top: calc(100% + 5px);
+            right: 0;
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            display: none;
+            flex-direction: column;
+            width: 160px;
+            z-index: 100;
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+        }
+        .status-menu.show { display: flex; animation: fadeIn 0.1s ease-out; }
+        .status-item { padding: 12px 16px; border-bottom: 1px solid var(--border); transition: 0.2s; cursor: pointer; font-weight: 500; }
+        .status-item:last-child { border-bottom: none; }
+        .status-item:hover { background: var(--bg-card); }
+        
+        .st-green { color: var(--status-available); }
+        .st-yellow { color: var(--status-busy); }
+        .st-red { color: var(--status-offline); }
+
+        /* New Ticker Bar Styles */
+        #ticker-bar-container {
+            background: var(--bg-panel);
+            height: 48px;
+            display: none; /* Default hidden, shown only in DISPATCH view */
+            align-items: center;
+            padding: 0 20px;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+            gap: 20px;
+            overflow: hidden;
+        }
+        #ticker-bar-container.active {
+            display: flex;
+        }
+
+        .ticker-content {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis; 
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 600;
+            cursor: pointer;
+            padding: 8px 0; /* Make clickable area bigger */
+        }
+        .ticker-content:empty {
+            cursor: default;
+        }
+
+        .user-profile { 
+            text-align: center; /* Center rank/name */
+            line-height: 1.3; 
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .user-rank { 
+            font-weight: 700; 
+            color: var(--accent-primary); 
+            font-size: 0.8rem; 
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 2px;
+        }
+        .user-name { font-weight: 700; color: var(--text-main); font-size: 1rem; }
+        .user-callsign { color: var(--text-muted); font-size: 0.85rem; font-family: var(--font-mono); font-weight: 600; }
+
+        /* --- Nav --- */
+        #nav-bar {
+            background: var(--bg-panel);
+            padding: 0 20px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+        .nav-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 0 20px;
+            height: 100%;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.9rem;
+            position: relative;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .nav-btn.active { color: white; background: rgba(255,255,255,0.03); border-bottom: 3px solid var(--accent-primary); }
+        .nav-btn:hover:not(.active) { color: white; }
+
+        /* --- Views --- */
+        .view-container { flex: 1; display: none; overflow: hidden; position: relative; }
+        .view-container:not(.hidden) { display: flex; }
+        
+        /* Apply overall border to the MDT window content */
+        #main-wrapper { 
+            flex: 1; 
+            position: relative; 
+            border: 2px solid var(--border); 
+            overflow: hidden; 
+        }
+
+        /* Dispatch Layout */
+        #dispatch-interface { 
+            height: 100%; 
+            width: 100%; 
+            display: flex; 
+        }
+        /* Make Dispatch Columns equal width (1fr) */
+        .col-sidebar, .col-main, .col-right {
+            flex: 1 1 0; 
+            min-width: 0; 
+            height: 100%;
+            overflow-y: auto;
+        }
+        .col-sidebar { border-right: 1px solid var(--border); }
+        .col-right { border-left: 1px solid var(--border); }
+        .col-main { padding: 20px; }
+        
+        /* Dashboard Layout */
+        #dashboard-view { 
+            height: 100%; 
+            width: 100%; 
+            display: flex; 
+            flex-direction: column; 
+            background: radial-gradient(circle at top center, #1e293b 0%, #0f172a 100%);
+            padding: 30px;
+            overflow-y: auto;
+        }
+
+        .dashboard-home { 
+            display: flex; 
+            gap: 25px; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100%; 
+            flex-wrap: wrap; 
+            align-content: center; 
+        }
+        .dash-card { width: 320px; height: 200px; background: rgba(30, 41, 59, 0.4); border: 1px solid var(--border); border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: all 0.3s ease; position: relative; overflow: hidden; backdrop-filter: blur(10px); }
+        .dash-card:hover { background: rgba(30, 41, 59, 0.8); transform: translateY(-8px); border-color: var(--accent-primary); box-shadow: 0 20px 40px -10px rgba(59, 130, 246, 0.2); }
+        .dash-icon { width: 54px; height: 54px; margin-bottom: 20px; color: var(--text-main); stroke-width: 1.5; }
+        .dash-title { font-size: 1.3rem; font-weight: 800; text-transform: uppercase; letter-spacing: 2px; color: var(--text-main); }
+        .dash-sub { font-size: 0.75rem; color: var(--accent-primary); margin-top: 10px; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 700; }
+
+        /* Dashboard Sections (FIXED layout alignment) */
+        .dash-section { 
+            display: none; 
+            flex-direction: column; 
+            height: 100%; 
+            max-width: 1400px; 
+            margin: 0 auto; 
+            width: 100%; 
+        }
+        .dash-section.active { display: flex; }
+        .dash-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 15px; }
+        .dash-back-btn { background: transparent; border: none; color: var(--text-muted); font-size: 1rem; cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+        .dash-back-btn:hover { color: var(--accent-primary); }
+        .dash-content { flex: 1; overflow-y: auto; background: rgba(15, 23, 42, 0.3); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+
+        /* Multi-column layout for dash sections */
+        .briefing-layout {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            flex: 1;
+        }
+        .briefing-col {
+            background: rgba(30, 41, 59, 0.4);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+        .briefing-header {
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: var(--accent-primary);
+            margin-bottom: 10px;
+            padding-bottom: 5px;
+            border-bottom: 1px dashed var(--border);
+            flex-shrink: 0;
+        }
+        .briefing-item {
+            background: var(--bg-card);
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 8px;
+            position: relative;
+            box-shadow: var(--shadow-sm);
+        }
+        .briefing-title { font-weight: 700; font-size: 1rem; color: var(--text-main); }
+        .briefing-body { font-size: 0.85rem; color: var(--text-muted); margin-top: 5px; }
+        .briefing-img { max-width: 100%; height: auto; margin-top: 10px; border-radius: 4px; }
+        .btn-del-sm { 
+            position: absolute; 
+            top: 5px; 
+            right: 5px; 
+            background: none; 
+            border: none; 
+            color: var(--status-offline); 
+            cursor: pointer; 
+            font-size: 0.8rem;
+            font-weight: 900;
+            opacity: 0.7;
+            transition: opacity 0.1s;
+        }
+        .btn-del-sm:hover { opacity: 1.0; }
+
+        /* --- VERTICAL ALERT CARD STYLES (New) --- */
+        .alert-card-vertical {
+            background: var(--bg-panel);
+            border-radius: 6px;
+            padding: 0; 
+            margin-bottom: 10px;
+            border-left: 4px solid transparent; 
+            box-shadow: var(--shadow-sm);
+            display: flex;
+            flex-direction: column; 
+            cursor: pointer;
+            transition: background 0.2s;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid var(--border); /* Added full border for clarity */
+        }
+        .alert-card-vertical:hover { background: var(--bg-card); }
+
+        .alert-card-vertical .alert-photo {
+            width: 100%; 
+            height: 120px; 
+            object-fit: cover;
+            border-radius: 6px 6px 0 0;
+            flex-shrink: 0;
+        }
+        .alert-card-vertical .alert-details {
+            padding: 10px 15px 15px; 
+            flex-grow: 1;
+        }
+        .alert-card-vertical .alert-title {
+            font-size: 1.5rem; 
+            font-weight: 800;
+            margin-bottom: 5px;
+            line-height: 1.2;
+        }
+        .alert-card-vertical .alert-status {
+             position: absolute; 
+             top: 8px;
+             right: 8px;
+             z-index: 5;
+        }
+        /* --- END VERTICAL CARD STYLES --- */
+
+
+        /* Alert/DOC specific cards (HORIZONTAL - used only for Inmates now) */
+        .alert-card, .inmate-row {
+            background: var(--bg-panel);
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 5px;
+            border-left: 4px solid var(--prio-high);
+            box-shadow: var(--shadow-sm);
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            gap: 10px;
+            position: relative;
+            align-items: center;
+        }
+        .inmate-row { border-left-color: var(--prio-low); }
+        .alert-card:hover, .inmate-row:hover { background: var(--bg-card); }
+        .alert-title { font-weight: 700; font-size: 0.95rem; }
+        .alert-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+        .alert-photo { width: 40px; height: 40px; border-radius: 4px; object-fit: cover; flex-shrink: 0; }
+        .alert-details { flex-grow: 1; }
+        .alert-status { 
+            font-size: 0.7rem; 
+            font-weight: 700; 
+            padding: 2px 5px; 
+            border-radius: 3px; 
+            background: var(--status-offline); 
+            color: white; 
+            flex-shrink: 0;
+            line-height: 1.4;
+        }
+        .alert-status.yellow { background: var(--status-busy); color: #000; }
+        
+        /* Dashboard/MDT Shared Styles */
+        .report-layout { display: flex; gap: 20px; height: 100%; }
+        .report-sidebar { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; padding: 0 10px; background: rgba(15, 23, 42, 0.3); border-radius: 12px; padding: 15px; }
+        .report-content { flex: 1; background: rgba(15, 23, 42, 0.3); border-radius: 12px; padding: 15px; overflow-y: auto; }
+        .report-search { background: var(--bg-app); border: 1px solid var(--border); color: white; padding: 8px 12px; border-radius: 6px; margin-bottom: 15px; width: 100%; }
+        .report-filter-bar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 15px; }
+        .report-filter-tag { cursor: pointer; padding: 4px 10px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; background: var(--bg-card); color: var(--text-muted); transition: all 0.2s; }
+        .report-filter-tag.active { background: var(--accent-primary); color: white; }
+        .report-filter-tag:hover { background: #475569; color: white; }
+
+        .recent-report-card { padding: 12px; margin-bottom: 8px; border-radius: 8px; background: var(--bg-panel); border-left: 4px solid var(--border); cursor: pointer; transition: all 0.2s; box-shadow: var(--shadow-sm); }
+        .recent-report-card:hover { background: var(--bg-card); border-left-color: var(--accent-primary); }
+        .recent-report-card.selected { border-left-color: var(--accent-primary); background: #334155; }
+        .rr-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+        .rr-title { font-weight: 700; font-size: 1rem; }
+        .rr-tag { font-size: 0.7rem; padding: 2px 6px; border-radius: 3px; font-weight: 700; color: #0f172a; background: #eab308; }
+        .rr-desc { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px; }
+        .rr-footer { display: flex; justify-content: space-between; font-size: 0.75rem; color: #aaa; }
+        
+        /* Report Form Styles */
+        .rf-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 15px; }
+        .rf-title { font-size: 1.3rem; font-weight: 700; }
+        .rf-actions button { margin-left: 10px; }
+        .rf-btn { padding: 6px 12px; border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.85rem; transition: all 0.2s; }
+        .rf-btn-edit { background: var(--accent-primary); color: white; border: 1px solid var(--accent-primary); }
+        .rf-btn-edit:hover { background: var(--accent-hover); }
+        .rf-btn-save { background: var(--status-available); color: #0f172a; border: 1px solid var(--status-available); }
+        .rf-btn-save:hover { filter: brightness(0.9); }
+        .rf-btn-del { background: transparent; border: 1px solid var(--status-offline); color: var(--status-offline); }
+        .rf-btn-del:hover { background: rgba(239, 68, 68, 0.1); }
+        
+        .report-form-layout { display: flex; gap: 20px; height: calc(100% - 70px); }
+        .rf-col-left { flex: 1; display: flex; flex-direction: column; }
+        .rf-col-right { width: 300px; flex-shrink: 0; }
+        .rf-section { margin-bottom: 20px; padding: 10px; border: 1px solid #334155; border-radius: 8px; }
+        .rf-label { display: block; font-size: 0.75rem; font-weight: 700; color: var(--accent-primary); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .rf-input, .rf-textarea { width: 100%; background: var(--bg-app); border: 1px solid var(--border); color: white; padding: 8px 12px; border-radius: 6px; font-family: var(--font-ui); margin-bottom: 10px; }
+        .rf-input:disabled, .rf-textarea:disabled { opacity: 0.8; background: #0f172a; cursor: not-allowed; }
+        .rf-list-container { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+        .rf-list-item { 
+            padding: 6px 10px; 
+            background: var(--bg-card); 
+            border-radius: 4px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            font-size: 0.9rem; 
+        }
+        .rf-btn-add { background: var(--status-available); color: white; border: none; padding: 2px 6px; border-radius: 3px; cursor: pointer; font-weight: 700; margin-left: 8px; font-size: 0.75rem; }
+        .charges-btn { background: #eab308; color: #0f172a; border: none; padding: 2px 6px; border-radius: 3px; cursor: pointer; font-weight: 700; font-size: 0.75rem; margin-right: 5px;}
+
+        /* MDT Layout (FIXED layout) */
+        #mdt-view {
+            height: 100%; 
+            width: 100%;
+            display: flex;
+            background: var(--bg-app);
+        }
+        .mdt-sidebar {
+            width: 260px;
+            background: var(--bg-panel);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            padding: 20px 0;
+            flex-shrink: 0;
+        }
+        .mdt-nav-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 12px 20px;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 1rem;
+            text-align: left;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .mdt-nav-btn.active { color: white; background: rgba(59, 130, 246, 0.1); border-left: 4px solid var(--accent-primary); padding-left: 16px; }
+        .mdt-nav-btn:hover:not(.active) { color: white; background: rgba(59, 130, 246, 0.05); }
+        .mdt-nav-icon { width: 20px; height: 20px; }
+
+        .mdt-main-content {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto; /* MDT Main content scrolls */
+            background: radial-gradient(circle at top right, #1e293b 0%, #0f172a 100%);
+        }
+        
+        .mdt-module { display: none; flex-direction: column; height: 100%; animation: fadeIn 0.3s ease-out; }
+        .mdt-module.active { display: flex; }
+        .mdt-title { flex-shrink: 0; font-size: 1.5rem; font-weight: 800; color: var(--text-main); margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid var(--border); text-transform: uppercase; letter-spacing: 1px; }
+
+        /* Sidebar (Unit Roster) */
+        .col-sidebar { 
+            background: var(--bg-panel); 
+            display: flex; 
+            flex-direction: column; 
+            padding: 0; 
+        }
+        .section-header { 
+            padding: 12px 16px; 
+            background: var(--bg-app); 
+            font-size: 0.8rem; 
+            font-weight: 700; 
+            text-transform: uppercase; 
+            letter-spacing: 1px; 
+            border-bottom: 1px solid var(--border); 
+            border-top: 1px solid var(--border); 
+            color: var(--text-muted); 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            flex-shrink: 0; 
+            top: 0;
+            z-index: 5;
+        }
+        .first-header { border-top: none; }
+        
+        /* Unit List Containers: */
+        .unit-list { 
+            padding: 10px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 6px; 
+            overflow: visible; 
+            flex-shrink: 0;
+            flex-grow: 0;
+        }
+
+        /* Main Area (Active Calls) */
+        .col-main { 
+            background: var(--bg-app); 
+            display: flex; 
+            flex-direction: column; 
+            gap: 16px; 
+        }
+        #active-calls-container { 
+            display: flex; 
+            flex-direction: column; 
+            flex: 1; 
+            padding: 0 5px; 
+            overflow: visible; 
+        }
+
+        .new-call-btn { flex-shrink: 0; background: var(--accent-gradient); border: none; color: white; padding: 8px 16px; width: auto; border-radius: 6px; cursor: pointer; font-weight: 800; font-size: 0.9rem; transition: all 0.2s ease; box-shadow: var(--shadow-md); display: flex; align-items: center; justify-content: center; gap: 8px; text-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+        .new-call-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-lg); filter: brightness(1.1); }
+        .new-call-btn:active { transform: translateY(0); }
+
+        /* Right Panel (Incoming/Pending) */
+        .col-right { 
+            background: var(--bg-panel); 
+            display: flex; 
+            flex-direction: column; 
+        }
+        #incoming-calls-container { 
+            padding: 15px; 
+            flex: 1; 
+            display: flex; 
+            flex-direction: column;
+            overflow: visible; 
+        }
+        
+        /* Message View */
+        #messages-view {
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            background: var(--bg-app);
+            overflow-y: auto;
+        }
+        .message-log-container {
+            flex: 1;
+            background: #0b1120;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 20px;
+            font-family: var(--font-mono);
+            font-size: 0.9rem;
+            min-height: 100%;
+        }
+        .log-entry { margin-bottom: 5px; }
+        .log-time { color: var(--accent-primary); font-weight: 600; margin-right: 10px; }
+        .log-text { color: var(--text-muted); }
+        .message-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--accent-primary);
+            margin-bottom: 20px;
+        }
+
+        /* --- Unit Cards & Rows --- */
+        .unit-row { padding: 8px 12px; background: var(--bg-card); border-radius: 4px; display: flex; align-items: center; justify-content: space-between; cursor: grab; border-left: 4px solid transparent; transition: all 0.2s; box-shadow: var(--shadow-sm); }
+        .unit-row:hover { background: #475569; transform: translateX(2px); }
+        .unit-row:active { cursor: grabbing; transform: scale(0.99); }
+        .unit-row.st-8 { border-left-color: var(--status-available); }
+        .unit-row.st-7 { border-left-color: var(--status-offline); opacity: 0.7; }
+        .unit-row.st-6 { border-left-color: var(--status-busy); }
+        .unit-left { display: flex; align-items: center; gap: 8px; flex: 1; overflow: hidden; }
+        .unit-badge-icon { width: 18px; height: 18px; color: #fbbf24; flex-shrink: 0; }
+        .unit-callsign-box { font-weight: 800; font-family: var(--font-mono); font-size: 0.95rem; color: var(--text-main); background: rgba(0,0,0,0.3); padding: 2px 6px; border-radius: 4px; min-width: 40px; text-align: center; }
+        .unit-label-tag { font-size: 0.7em; background: var(--accent-primary); color: white; padding: 1px 4px; border-radius: 3px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
+        .unit-name { font-size: 0.9rem; font-weight: 500; color: #ddd; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .unit-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .unit-radio { font-size: 0.8rem; color: var(--text-muted); background: rgba(0,0,0,0.2); padding: 4px 8px; border-radius: 4px; font-weight: 600; font-family: var(--font-mono); }
+        .ride-along { margin-left: 20px; margin-top: -2px; font-size: 0.9rem; border-left: 2px solid var(--border); background: rgba(30, 41, 59, 0.5); border-radius: 0 0 6px 6px; }
+
+        /* --- Call Cards (Incoming specific styles maintained) --- */
+        .call-card { 
+            background: var(--bg-panel); 
+            border: 1px solid var(--border); 
+            border-radius: 8px; 
+            padding: 0; 
+            display: flex; 
+            flex-direction: column; 
+            position: relative; 
+            box-shadow: var(--shadow-md); 
+            overflow: visible; 
+            transition: all 0.3s ease; 
+            margin-bottom: 12px; 
+            z-index: 1; /* Default stacking context */
+        }
+        /* FIX: Ensure the active card layers above its siblings */
+        .call-card.z-active {
+            z-index: 20; 
+        }
+
+        .call-card:hover { border-color: var(--text-muted); transform: translateY(-1px); }
+        .call-card.alert-red { animation: pulse-red 1s infinite; }
+        .call-card.alert-yellow { animation: pulse-yellow 1s infinite; }
+        
+        .dots-dropdown.show { 
+            display: flex; 
+            animation: fadeIn 0.2s ease-out; 
+            z-index: 100; /* Should be high enough */
+        }
+        .dots-dropdown { z-index: 100; } 
+
+        .incoming-card { 
+            background: #0f172a; 
+            border: 1px solid #334155; 
+            border-radius: 6px; 
+            margin-bottom: 10px; 
+            display: flex; 
+            flex-direction: column; 
+            overflow: hidden; 
+            transition: all 0.3s ease; 
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.1); 
+        }
+        .incoming-card:hover { transform: translateX(-2px); border-color: var(--accent-primary); }
+        .inc-header { display: flex; align-items: center; justify-content: space-between; padding: 10px; background: rgba(59, 130, 246, 0.1); border-bottom: 1px solid #334155; }
+        .inc-code { background: #333; color: white; font-weight: 800; padding: 4px 8px; border-radius: 4px; font-family: var(--font-mono); font-size: 1rem; margin-right: 10px; }
+        .code-red { background: var(--status-panic); } .code-orange { background: var(--prio-high); } .code-yellow { background: var(--status-busy); } .code-green { background: var(--status-available); }
+        .inc-title { font-weight: 700; color: white; text-transform: uppercase; font-size: 0.9rem; flex: 1; }
+        .btn-respond { background: var(--accent-primary); color: white; border: 1px solid var(--accent-primary); padding: 4px 10px; border-radius: 4px; font-size: 0.8rem; cursor: pointer; font-weight: 600; transition: all 0.2s; }
+        .btn-respond:hover { background: var(--accent-hover); }
+        .inc-grid { 
+            display: grid; 
+            grid-template-columns: 1fr 1fr; 
+            gap: 12px 8px; 
+            padding: 10px; 
+            font-size: 0.9rem; 
+            color: var(--text-muted); 
+            background: rgba(30, 41, 59, 0.2); 
+            border-top: 1px solid #1e293b;
+        }
+        .inc-info-item { display: flex; align-items: center; gap: 6px; }
+        .inc-info-item svg { width: 16px; height: 16px; color: var(--text-main); } 
+        .call-top { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.2); }
+        .call-code-box { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .call-code-badge { background: var(--status-busy); color: #000; font-weight: 800; font-size: 1rem; font-family: var(--font-mono); padding: 4px 8px; border-radius: 4px; }
+        .call-title { font-weight: 700; font-size: 1rem; color: var(--text-main); text-transform: uppercase; letter-spacing: 0.5px; }
+        .call-stats { display: flex; align-items: center; gap: 8px; }
+        .stat-badge { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 0.85rem; color: #ddd; background: #334155; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--border); }
+        .stat-icon { width: 14px; height: 14px; color: #94a3b8; }
+        .dots-menu-btn { background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; border-radius: 4px; font-size: 1.2rem; line-height:1; }
+        .dots-menu-btn:hover { background: rgba(255,255,255,0.1); color: white; }
+        .dots-dropdown { position: absolute; top: 40px; right: 10px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow-lg); width: 180px; display: none; z-index: 100; flex-direction: column; }
+        .dots-dropdown.show { display: flex; animation: fadeIn 0.2s ease-out; }
+        .call-details-loc { padding: 12px 16px; font-size: 0.9rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .attached-units { padding: 0; background: rgba(0,0,0,0.1); min-height: 40px; display: flex; flex-direction: column; }
+        .attached-placeholder { font-size: 0.8rem; color: var(--text-muted); font-style: italic; width: 100%; text-align: center; padding: 10px; opacity: 0.5; }
+        .attached-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid rgba(255,255,255,0.05); background: rgba(30, 41, 59, 0.4); cursor: grab; }
+        .attached-row:active { cursor: grabbing; background: rgba(59, 130, 246, 0.1); }
+        .attached-row:last-child { border-bottom: none; }
+        .attached-row.child { padding-left: 40px; background: rgba(30, 41, 59, 0.2); font-size: 0.9em; }
+        .call-actions { padding: 8px 16px; background: rgba(0,0,0,0.2); border-top: 1px solid var(--border); display: flex; justify-content: flex-end; }
+        .btn-attach { background: transparent; border: 1px solid var(--border); color: var(--text-muted); padding: 4px 12px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; font-weight: 600; transition: all 0.2s; }
+        .btn-attach:hover { background: var(--bg-card); color: var(--text-main); }
+        .btn-attach.active { background: var(--accent-primary); color: white; border-color: var(--accent-primary); }
+
+        /* --- Context Menu --- */
+        #ctx-menu { position: fixed; top:0; left:0; background: var(--bg-panel); border: 1px solid var(--border); box-shadow: var(--shadow-lg); width: 200px; display: none; z-index: 1000; border-radius: 8px; overflow: hidden; padding: 4px; }
+        .ctx-item { padding: 10px 12px; cursor: pointer; border-radius: 4px; font-size: 0.9rem; color: var(--text-main); font-weight: 500; }
+        .ctx-item:hover { background: var(--accent-primary); color: white; }
+        .ctx-header { color: var(--text-muted); font-size: 0.7rem; padding: 8px 12px 4px; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; cursor: default; }
+        .ctx-divider { height: 1px; background: var(--border); margin: 4px 0; }
+        .data-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        .data-card { background: var(--bg-panel); border-radius: 8px; border: 1px solid var(--border); overflow: hidden; display: flex; flex-direction: column; }
+        .data-info { padding: 15px; }
+
+        /* --- Modal --- */
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(4px); z-index: 2000; display: none; justify-content: center; align-items: center; }
+        .modal-content { background: var(--bg-panel); padding: 24px; border: 1px solid var(--border); width: 450px; border-radius: 12px; box-shadow: var(--shadow-lg); animation: fadeIn 0.2s ease-out; display:flex; flex-direction:column; max-height:80vh; }
+        .modal-title { font-size: 1.4rem; font-weight: 700; margin-bottom: 20px; color: var(--text-main); border-bottom:1px solid #444; padding-bottom:10px; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 0.9rem; font-weight: 500; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; background: var(--bg-app); border: 1px solid var(--border); color: white; padding: 10px 12px; border-radius: 6px; font-family: var(--font-ui); transition: border-color 0.2s; }
+        .form-group textarea { resize: vertical; min-height: 80px; }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent-primary); }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
+        .btn { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.95rem; }
+        .btn-cancel { background: transparent; border: 1px solid var(--border); color: var(--text-muted); }
+        .btn-cancel:hover { background: var(--bg-card); color: var(--text-main); }
+        .btn-submit { background: var(--accent-primary); color: white; box-shadow: var(--shadow-md); }
+        .btn-submit:hover { background: var(--accent-hover); }
+
+        /* --- Helpers --- */
+        .hidden { display: none !important; }
+        .text-red { color: var(--status-offline); }
+        .text-green { color: var(--status-available); }
+        .text-yellow { color: var(--status-busy); }
+
+        /* Mobile Styles */
+        @media (max-width: 768px) {
+            #dispatch-interface { flex-direction: column; overflow-y: auto; }
+            /* Equal widths for dispatch columns broken on mobile */
+            .col-sidebar, .col-main, .col-right {
+                width: 100%;
+                flex: 0 0 auto; 
+                border-right: none; 
+                border-bottom: 1px solid var(--border); 
+                height: auto; 
+                max-height: 250px; 
+                overflow-y: auto; 
+            }
+            .col-main { min-height: 400px; }
+            .header-center { 
+                position: static;
+                transform: none;
+                justify-content: space-around;
+                width: 100%;
+                margin-top: 10px;
+                order: 3; /* Move to bottom on mobile */
+            }
+            #app-header { 
+                padding: 10px 12px; 
+                height: auto; 
+                flex-wrap: wrap;
+            }
+            .brand-text { font-size: 1.1rem; }
+            .brand-sub { display: none; }
+            .user-profile { order: 2; flex: 1; }
+            .header-controls { order: 1; display: flex; justify-content: flex-end; flex: 1;}
+            .nav-btn { padding: 0 12px; font-size: 0.85rem; }
+            .ticker-bar-container { flex-wrap: wrap; height: auto; padding: 10px 20px; }
+            .ticker-content { order: 2; flex: 1 1 100%; margin-top: 5px; }
+            .new-call-btn { order: 1; margin-bottom: 0; }
+            .report-layout { flex-direction: column; }
+            .report-sidebar { width: 100%; }
+            .report-form-layout { flex-direction: column; }
+            .rf-col-right { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header id="app-header">
+        <div class="header-left">
+            <svg class="brand-logo" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 6c1.4 0 2.8 1.1 2.8 2.5V11c.6 0 1.2.6 1.2 1.2v3.5c0 .7-.6 1.3-1.2 1.3H9.2c-.6 0-1.2-.6-1.2-1.2v-3.5c0-.7.6-1.2 1.2-1.2V9.5C9.2 8.1 10.6 7 12 7zm0 1c-.8 0-1.5.7-1.5 1.5V11h3V9.5c0-.8-.7-1.5-1.5-1.5z"/>
+            </svg>
+            <div class="brand-text">
+                <span>SASP</span>
+                <span class="brand-sub">STATE POLICE MDT</span>
+            </div>
+        </div>
+
+        <!-- New Center Section: Officer Name and Rank -->
+        <div class="header-center">
+            <div class="user-profile">
+                <!-- Rank Displayed based on first label, fallback to Callsign/Name -->
+                <div class="user-rank" id="user-rank-display">OFFICER</div> 
+                <div class="user-name" id="user-name-display">...</div>
+            </div>
+        </div>
+
+        <!-- New Right Section: Clock and Status Selector -->
+        <div class="header-controls">
+            <div id="clock-time">00:00</div>
+            <div class="status-dropdown" onclick="app.toggleStatusMenu()">
+                <div id="status-display" class="current-status st-red">
+                    <span class="icon-svg" style="font-size:0.6em;">●</span> 10-7
+                </div>
+                <div id="status-menu" class="status-menu">
+                    <div class="status-item st-green" onclick="app.setStatus('10-8')">10-8 Available</div>
+                    <div class="status-item st-yellow" onclick="app.setStatus('10-6')">10-6 Busy</div>
+                    <div class="status-item st-red" onclick="app.setStatus('10-7')">10-7 Off Duty</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation -->
+    <nav id="nav-bar">
+        <button class="nav-btn active" id="btn-dispatch" onclick="app.setView('DISPATCH')">Dispatch</button>
+        <button class="nav-btn" id="btn-dashboard" onclick="app.setView('DASHBOARD')">Dashboard</button>
+        <button class="nav-btn" id="btn-mdt" onclick="app.setView('MDT')">MDT</button>
+        <button class="nav-btn" id="btn-messages" onclick="app.setView('MESSAGES')">Messages</button>
+    </nav>
+    
+    <!-- Incident Ticker Bar (Conditionally Displayed in JS) -->
+    <div id="ticker-bar-container" class="ticker-bar-container">
+        <!-- New Call Button -->
+        <button class="new-call-btn" onclick="app.openModal('new-call')">
+            + NEW CALL
+        </button>
+        <!-- Incident Ticker Content -->
+        <div id="ticker-content" class="ticker-content" oncontextmenu="app.showCtx(event, 'ticker', 0)">
+            System Initialized. Using local mock data.
+        </div>
+    </div>
+
+
+    <!-- Main Content -->
+    <div id="main-wrapper" style="flex:1; position:relative;">
+        
+        <!-- View: Dispatch -->
+        <div id="dispatch-interface" class="view-container">
+            <!-- Sidebar (Unit Roster) - 1fr -->
+            <div class="col-sidebar">
+                <div class="section-header first-header">
+                    Unit Roster
+                </div>
+                <!-- Available Units List -->
+                <div id="list-available" class="unit-list" ondragover="event.preventDefault()"></div>
+                <div id="header-unavailable" class="section-header">Unavailable / Busy</div>
+                <!-- Unavailable Units List -->
+                <div id="list-unavailable" class="unit-list"></div>
+            </div>
+
+            <!-- Main (Active Calls) - 1fr -->
+            <div class="col-main">
+                <h3 style="color:#fff; font-weight:700; margin-top:0; margin-bottom:15px;">Active Incidents</h3>
+                <!-- Active Calls List -->
+                <div id="active-calls-container" style="flex:1;"></div>
+            </div>
+
+            <!-- Right (Incoming/Pending) - 1fr -->
+            <div class="col-right">
+                <div class="section-header first-header">Pending / Incoming</div>
+                <!-- Incoming Calls List -->
+                <div id="incoming-calls-container"></div>
+            </div>
+        </div>
+
+        <!-- View: Dashboard (Hidden) -->
+        <div id="dashboard-view" class="view-container hidden">
+            <!-- Dashboard Home (Menu) -->
+            <div id="dash-home" class="dashboard-home">
+                <div class="dash-card" onclick="app.showDashboardSection('briefings')">
+                    <svg class="dash-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                    <div class="dash-title">Briefings</div>
+                    <div class="dash-sub">ACCESS TERMINAL ●</div>
+                </div>
+                <div class="dash-card" onclick="app.showDashboardSection('alerts')">
+                    <svg class="dash-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+                    <div class="dash-title">Priority Alert</div>
+                    <div class="dash-sub">ACCESS TERMINAL ●</div>
+                </div>
+                <div class="dash-card" onclick="app.showDashboardSection('doc')">
+                    <svg class="dash-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+                    <div class="dash-title">Dept. of Correction</div>
+                    <div class="dash-sub">ACCESS TERMINAL ●</div>
+                </div>
+                <!-- NEW SOP CARD -->
+                <div class="dash-card" onclick="app.showDashboardSection('sop')">
+                    <svg class="dash-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                    <div class="dash-title">SOP / Directives</div>
+                    <div class="dash-sub">ACCESS TERMINAL ●</div>
+                </div>
+            </div>
+
+            <!-- Briefings Section -->
+            <div id="dash-briefings" class="dash-section">
+                <div class="dash-header">
+                    <button class="dash-back-btn" onclick="app.showDashboardSection('home')">← Dashboard</button>
+                    <div style="font-weight:700; font-size:1.2rem;">SASP BULLETINS</div>
+                    <button class="btn btn-submit" onclick="app.openModal('new-briefing')">+ New Briefing</button>
+                </div>
+                <div class="briefing-layout">
+                    <!-- SASP Column -->
+                    <div class="briefing-col">
+                        <div class="briefing-header">SASP Bulletins</div>
+                        <div id="briefings-sasp" style="flex:1; overflow-y:auto; padding-top: 5px;">
+                            <div style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">No SASP bulletins found.</div>
+                        </div>
+                    </div>
+                    <!-- Dept Column -->
+                    <div class="briefing-col">
+                        <div class="briefing-header">Department Bulletins</div>
+                        <div id="briefings-dept" style="flex:1; overflow-y:auto; padding-top: 5px;">
+                            <div style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">No Department bulletins found.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Alerts Section -->
+            <div id="dash-alerts" class="dash-section">
+                <div class="dash-header">
+                    <button class="dash-back-btn" onclick="app.showDashboardSection('home')">← Dashboard</button>
+                    <div style="font-weight:700; font-size:1.2rem;">PRIORITY ALERTS</div>
+                    <div style="display:flex; gap:10px;">
+                        <button class="btn btn-submit" onclick="app.openModal('new-warrant')">+ Warrant</button>
+                        <button class="btn btn-submit" onclick="app.openModal('new-bolo')">+ Bolo</button>
+                    </div>
+                </div>
+                <div class="briefing-layout">
+                    <!-- Warrants Column -->
+                    <div class="briefing-col">
+                        <div class="briefing-header text-red">Warrants (Active)</div>
+                        <div id="warrants-list" style="flex:1; overflow-y:auto; padding-top: 5px;">
+                            <div style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">No active warrants.</div>
+                        </div>
+                    </div>
+                    <!-- BOLOs Column -->
+                    <div class="briefing-col">
+                        <div class="briefing-header text-yellow">BOLOs (Be On Look Out)</div>
+                        <div id="bolos-list" style="flex:1; overflow-y:auto; padding-top: 5px;">
+                            <div style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">No active BOLOs.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- DOC Section -->
+            <div id="dash-doc" class="dash-section">
+                <div class="dash-header">
+                    <button class="dash-back-btn" onclick="app.showDashboardSection('home')">← Dashboard</button>
+                    <div style="font-weight:700; font-size:1.2rem;">INMATE ROSTER</div>
+                    <button class="btn btn-submit" onclick="app.openModal('new-inmate')">Process Prisoner</button>
+                </div>
+                <div class="briefing-layout" style="grid-template-columns: minmax(200px, 1fr) 2fr;">
+                    <!-- DOC Officer Status -->
+                    <div class="briefing-col">
+                        <div class="briefing-header text-green">DOC Officers On-Duty</div>
+                        <div id="doc-roster-list" style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">DOC Roster data will load here.</div>
+                    </div>
+                    <!-- Inmate List -->
+                    <div class="briefing-col">
+                        <div class="briefing-header">Inmate List</div>
+                        <div id="inmates-list" style="flex:1; overflow-y:auto; padding-top: 5px;">
+                            <div style="color: var(--text-muted); text-align: center; padding: 10px; font-style: italic;">No inmates currently in custody.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SOP Section (New) -->
+             <div id="dash-sop" class="dash-section">
+                <div class="dash-header">
+                    <button class="dash-back-btn" onclick="app.showDashboardSection('home')">← Dashboard</button>
+                    <div style="font-weight:700; font-size:1.2rem;">SOP / DIRECTIVES</div>
+                    <button class="btn btn-submit">View All</button>
+                </div>
+                <div class="dash-content">
+                    <div style="color: var(--text-muted); text-align: center; padding: 40px; font-style: italic;">
+                        Standard Operating Procedures documentation is under construction.
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- View: MDT -->
+        <div id="mdt-view" class="view-container hidden">
+            <!-- Sidebar Navigation -->
+            <div class="mdt-sidebar">
+                <button class="mdt-nav-btn active" onclick="app.setMdtView('REPORT')">
+                    <svg class="mdt-nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg> Reports
+                </button>
+                <button class="mdt-nav-btn" onclick="app.setMdtView('PROFILE')">
+                    <svg class="mdt-nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg> Profiles
+                </button>
+                <button class="mdt-nav-btn" onclick="app.setMdtView('VEHICLE')">
+                    <svg class="mdt-nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99z"/></svg> Vehicles
+                </button>
+                <button class="mdt-nav-btn" onclick="app.setMdtView('PENAL')">
+                    <svg class="mdt-nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M18 17H6v-2h12v2zm0-4H6v-2h12v2zm0-4H6V7h12v2zM3 22l1.5-1.5L6 22l1.5-1.5L9 22l1.5-1.5L12 22l1.5-1.5L15 22l1.5-1.5L18 22l1.5-1.5L21 22V2l-1.5 1.5L18 2l-1.5 1.5L15 2l-1.5 1.5L12 2 10.5 3.5 9 2 7.5 3.5 6 2 4.5 3.5 3 2v20z"/></svg> Penal Codes
+                </button>
+                <button class="mdt-nav-btn" onclick="app.setMdtView('ROSTER')">
+                    <svg class="mdt-nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.66-5.33-4-8-4z"/></svg> Roster
+                </button>
+                <button class="mdt-nav-btn" onclick="app.setMdtView('SOP')">
+                    <svg class="mdt-nav-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9H9V9h10v2zm-4 4H9v-2h6v2zm4-8H9V5h10v2z"/></svg> SOP
+                </button>
+            </div>
+
+            <!-- Main Content Area -->
+            <div class="mdt-main-content">
+                <!-- Report Module -->
+                <div id="mdt-mod-REPORT" class="mdt-module active">
+                    <div class="report-layout">
+                        <!-- Left: List -->
+                        <div class="report-sidebar">
+                            <input type="text" class="report-search" placeholder="Search by name, CID or tags" oninput="app.searchReports(this.value)">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                                <div style="font-weight:700; color:white;">RECENT REPORTS</div>
+                                <button class="rf-btn rf-btn-edit" onclick="app.createNewReport()" style="font-size:0.7rem; padding:4px 8px;">NEW REPORT</button>
+                            </div>
+                            <div class="report-filter-bar">
+                                <div class="report-filter-tag active" onclick="app.filterReports('ALL')">ALL</div>
+                                <div class="report-filter-tag" onclick="app.filterReports('INCIDENT')">INCIDENT</div>
+                                <div class="report-filter-tag" onclick="app.filterReports('WARRANT')">WARRANT</div>
+                                <div class="report-filter-tag" onclick="app.filterReports('BOLO')">BOLO</div>
+                                <div class="report-filter-tag" onclick="app.filterReports('REPORT')">REPORT</div>
+                                <div class="report-filter-tag" onclick="app.filterReports('DOC')">DOC</div>
+                            </div>
+                            <div id="report-list-container" style="flex:1; overflow-y:auto;">
+                                <!-- Reports List -->
+                            </div>
+                        </div>
+
+                        <!-- Right: Details/Form -->
+                        <div class="report-content" id="report-detail-view" style="display:none;">
+                            <div class="rf-header">
+                                <div class="rf-title" id="rf-display-title">Report</div>
+                                <div class="rf-actions">
+                                    <button class="rf-btn rf-btn-save hidden" id="btn-save-cont" onclick="app.saveReport(false)">SAVE CHANGES</button>
+                                    <button class="rf-btn rf-btn-save hidden" id="btn-save-stop" onclick="app.saveReport(true)">SAVE & STOP</button>
+                                    <button class="rf-btn rf-btn-edit" id="btn-edit-toggle" onclick="app.toggleReportEdit(true)">EDIT REPORT</button>
+                                    <button class="rf-btn rf-btn-del" onclick="app.deleteReport()">DELETE</button>
+                                </div>
+                            </div>
+                            
+                            <div class="report-form-layout">
+                                <div class="rf-col-left">
+                                    <div class="rf-section">
+                                        <span class="rf-label">REPORT TYPE:</span>
+                                        <div class="report-filter-bar" id="rf-type-select" style="margin-bottom:0;">
+                                            <div class="report-filter-tag" onclick="app.setReportType('INCIDENT')">INCIDENT</div>
+                                            <div class="report-filter-tag" onclick="app.setReportType('WARRANT')">WARRANT</div>
+                                            <div class="report-filter-tag" onclick="app.setReportType('BOLO')">BOLO</div>
+                                            <div class="report-filter-tag" onclick="app.setReportType('REPORT')">REPORT</div>
+                                            <div class="report-filter-tag" onclick="app.setReportType('DOC')">DOC</div>
+                                        </div>
+                                    </div>
+                                    <div class="rf-section">
+                                        <span class="rf-label">TITLE</span>
+                                        <input class="rf-input" id="rf-title" type="text" disabled>
+                                        <span class="rf-label">SUBTITLE</span>
+                                        <input class="rf-input" id="rf-subtitle" type="text" disabled>
+                                    </div>
+                                    <div class="rf-section">
+                                        <span class="rf-label">IMAGES <button class="rf-btn-add hidden" onclick="app.addItem('IMAGE')">ADD</button></span>
+                                        <div id="rf-images" style="min-height:50px; display:flex; flex-wrap:wrap; gap:5px;"></div>
+                                    </div>
+                                    <div class="rf-section" style="flex:1;">
+                                        <span class="rf-label">SUMMARY</span>
+                                        <textarea class="rf-textarea" id="rf-summary" disabled style="height:150px;"></textarea>
+                                    </div>
+                                </div>
+
+                                <div class="rf-col-right">
+                                    <div class="rf-section">
+                                        <span class="rf-label">OFFICERS INVOLVED <button class="rf-btn-add hidden" onclick="app.openSearchModal('OFFICER')">ADD</button></span>
+                                        <div id="rf-officers" class="rf-list-container"></div>
+                                    </div>
+                                    <div class="rf-section">
+                                        <span class="rf-label">CIVILIANS INVOLVED <button class="rf-btn-add hidden" onclick="app.openSearchModal('CIVILIAN')">ADD</button></span>
+                                        <div id="rf-civilians" class="rf-list-container"></div>
+                                    </div>
+                                    <div class="rf-section">
+                                        <span class="rf-label">VEHICLES INVOLVED <button class="rf-btn-add hidden" onclick="app.openSearchModal('VEHICLE')">ADD</button></span>
+                                        <div id="rf-vehicles" class="rf-list-container"></div>
+                                    </div>
+                                    <div class="rf-section">
+                                        <span class="rf-label">CRIMINALS INVOLVED <button class="rf-btn-add hidden" onclick="app.openSearchModal('CRIMINAL')">ADD</button></span>
+                                        <div id="rf-criminals" class="rf-list-container"></div>
+                                    </div>
+                                    <div class="rf-section">
+                                        <span class="rf-label">LINKED REPORTS <button class="rf-btn-add hidden" onclick="app.openSearchModal('REPORT')">ADD</button></span>
+                                        <div id="rf-linked" class="rf-list-container"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Other Modules (Placeholders for brevity as requested focus was Report) -->
+                <div id="mdt-mod-PROFILE" class="mdt-module"><div class="mdt-title">Profiles (UNDER REDESIGN)</div><div style="color: var(--text-muted); text-align: center; padding: 40px; font-style: italic;">This module is temporarily disabled for redesign.</div></div>
+                <div id="mdt-mod-VEHICLE" class="mdt-module"><div class="mdt-title">Vehicles (UNDER REDESIGN)</div><div style="color: var(--text-muted); text-align: center; padding: 40px; font-style: italic;">This module is temporarily disabled for redesign.</div></div>
+                <div id="mdt-mod-PENAL" class="mdt-module"><div class="mdt-title">Penal Codes (UNDER REDESIGN)</div><div style="color: var(--text-muted); text-align: center; padding: 40px; font-style: italic;">This module is temporarily disabled for redesign.</div></div>
+                <div id="mdt-mod-ROSTER" class="mdt-module"><div class="mdt-title">Roster</div><div id="mdt-roster-list" class="data-grid"></div></div>
+                <div id="mdt-mod-SOP" class="mdt-module"><div class="mdt-title">SOP (UNDER REDESIGN)</div><div style="color: var(--text-muted); text-align: center; padding: 40px; font-style: italic;">This module is temporarily disabled for redesign.</div></div>
+            </div>
+        </div>
+
+        <!-- View: Messages -->
+        <div id="messages-view" class="view-container hidden">
+            <div class="message-title">DISPATCH LOG / COMMUNICATIONS <button class="btn btn-cancel" style="margin-left:20px; padding: 5px 10px;" onclick="app.clearLogs()">Clear Log</button></div>
+            <div id="message-log-container" class="message-log-container">
+                <!-- Log content will be rendered here -->
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Overlays -->
+    <div id="ctx-menu"></div>
+    <div id="modal-overlay" class="modal-overlay"></div>
+    
+    <!-- Generic Search Modal -->
+    <div id="modal-search" class="modal-overlay">
+        <div class="modal-content" style="width:500px; max-height:80vh; display:flex; flex-direction:column;">
+            <div class="modal-title" id="search-modal-title">Search</div>
+            <input type="text" id="search-input" class="rf-input" placeholder="Type to search..." oninput="app.runSearch(this.value)">
+            <div id="search-results" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:5px; min-height:200px;"></div>
+            <div class="modal-actions">
+                <button class="btn btn-cancel" onclick="document.getElementById('modal-search').style.display='none'">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Penal Code Modal -->
+    <div id="modal-charges" class="modal-overlay">
+        <div class="modal-content" style="width:800px; max-height:90vh; display:flex; flex-direction:column;">
+            <div class="modal-title">Penal Code Selector</div>
+            <input type="text" id="charges-search" class="rf-input" placeholder="Search Charges..." oninput="app.filterCharges(this.value)">
+            <div id="charges-list" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; overflow-y:auto; padding:5px;"></div>
+            <div class="modal-actions">
+                <button class="btn btn-cancel" onclick="document.getElementById('modal-charges').style.display='none'">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="input-modal" class="modal-overlay"> 
+        <div class="modal-content" style="width:350px;">
+            <div class="modal-title" id="input-modal-title"></div>
+            <p id="input-modal-desc" style="color:#aaa; font-size:0.85rem; margin-top:-10px;"></p>
+            <input type="text" id="input-modal-value" class="rf-input">
+            <div class="modal-actions">
+                <button class="btn btn-cancel" onclick="document.getElementById('input-modal').style.display='none'">Cancel</button>
+                <button class="btn btn-submit" id="input-modal-submit">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirmation/Alert Modal -->
+    <div id="confirm-modal" class="modal-overlay">
+        <div class="modal-content" style="width:300px; text-align:center;">
+            <div class="modal-title" id="confirm-title" style="border:none; padding-bottom:0;">Confirm Action</div>
+            <p id="confirm-msg" style="color:#aaa; margin-bottom:20px;">Are you sure?</p>
+            <div class="modal-actions" style="justify-content:center;">
+                <button class="btn btn-cancel" id="confirm-modal-cancel" onclick="document.getElementById('confirm-modal').style.display='none'">No</button>
+                <button class="btn btn-submit" id="confirm-btn-yes" style="background:var(--status-offline);">Yes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Unit Assignment Modal -->
+    <div id="assign-modal" class="modal-overlay">
+        <div class="modal-content" style="width:400px;">
+            <div class="modal-title">Assign to Unit (Ridealong)</div>
+            <div id="assign-list" style="max-height:300px; overflow-y:auto; display:flex; flex-direction:column; gap:5px;"></div>
+            <div class="modal-actions">
+                <button class="btn btn-cancel" onclick="document.getElementById('assign-modal').style.display='none'">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alert Status Management Modal -->
+    <div id="alert-status-modal" class="modal-overlay"> 
+        <div class="modal-content" style="width:350px;">
+            <div class="modal-title" id="alert-status-title">Manage Alert Status</div>
+            <div id="alert-status-content"></div>
+            <div class="modal-actions" style="margin-top:20px;">
+                <button class="btn btn-cancel" onclick="document.getElementById('alert-status-modal').style.display='none'">Close</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="lightbox" class="modal-overlay" onclick="this.style.display='none'">
+        <img id="lightbox-img" src="" alt="Zoomed Image" style="max-width: 90%; max-height: 90%; object-fit: contain;">
+    </div>
+
+
+    <script>
+        
+        // Define the local user ID used for the current session
+        let currentUserId = 'u1'; 
+
+        const app = {
+            state: {
+                isAuthReady: true, // Always ready for local mock data
+                
+                view: 'DISPATCH',
+                mdtView: 'REPORT',
+                activeReportId: null,
+                isEditingReport: false,
+                reportFilter: 'ALL',
+                
+                // Mock Data Collections
+                units: [
+                    // Default user u1 status changed to 10-8
+                    { id: 'u1', callsign: '222', name: 'Henry Clark', status: '10-8', parent: null, radio: '1', label: 'Cadet' }, 
+                    { id: 'u2', callsign: '214', name: 'Jonathan Costa', status: '10-8', parent: null, radio: '1', label: 'FTO' },
+                    { id: 'u3', callsign: '420', name: 'Samuel Dono', status: '10-8', parent: 'u2', radio: '1', label: 'K9, FTO' }, 
+                    { id: 'u4', callsign: '321', name: 'Rex Davis', status: '10-8', parent: null, radio: '1', label: 'Officer' },
+                    { id: 'u5', callsign: '333', name: 'Vicky Batra', status: '10-8', parent: 'u4', radio: '1', label: 'Chief' }, 
+                    { id: 'u6', callsign: 'E-503', name: 'Jack Lean', status: '10-6', parent: null, radio: '10', label: 'Sergeant' },
+                    { id: 'u7', callsign: '101', name: 'Alice Smith', status: '10-8', parent: null, radio: '1', label: 'SUP' },
+                    { id: 'u8', callsign: '102', name: 'Bob Jones', status: '10-8', parent: null, radio: '1', label: 'Officer' },
+                    { id: 'u9', callsign: '808', name: 'Carl Brown', status: '10-7', parent: null, radio: '1', label: 'Cadet' },
+                    { id: 'u10', callsign: '999', name: 'Dana White', status: '10-8', parent: null, radio: '3', label: 'Air' },
+                    { id: 'u11', callsign: '110', name: 'Evan Green', status: '10-8', parent: null, radio: '2', label: 'Corporal' },
+                    { id: 'u12', callsign: '111', name: 'Fiona Hall', status: '10-8', parent: null, radio: '2', label: 'P-Unit' },
+                    { id: 'u13', callsign: '601', name: 'George King', status: '10-6', parent: null, radio: '4', label: 'Transport' },
+                    { id: 'u14', callsign: '602', name: 'Hannah Lee', status: '10-8', parent: 'u13', radio: '4', label: 'Cadet' },
+                ],
+                calls: [
+                    // Added a mock docId property matching the mock ID for consistency in the logic below
+                    { id: 101, code: '10-90', title: 'ART GALLERY', loc: 'Vinewood Blvd', attached: ['u2', 'u3'], alert: 'NONE', radio: '5', priority: 'High', vehicle: 'Unknown', direction: 'North Bound', timestamp: Date.now() - 120000, isPrimary: true, docId: 101 },
+                    { id: 102, code: '10-11', title: 'TRAFFIC STOP', loc: 'Route 68', attached: ['u6'], alert: 'NONE', radio: '1', priority: 'Low', vehicle: 'Red Sedan', direction: 'Stationary', timestamp: Date.now() - 60000, isPrimary: true, docId: 102 },
+                    { id: 103, code: '911', title: 'HOUSE FIRE', loc: 'Rockford Hills', attached: [], alert: 'NONE', radio: '2', priority: 'Critical', vehicle: 'N/A', direction: 'N/A', timestamp: Date.now(), isPrimary: true, docId: 103 },
+                    { id: 104, code: '211', title: 'STORE ROBBERY', loc: 'Paleto Bay', attached: [], alert: 'NONE', radio: '3', priority: 'High', vehicle: 'SUV', direction: 'N/A', timestamp: Date.now() + 1000, isPrimary: true, docId: 104 },
+                ],
+                penalCodes: [
+                    { id: 1, title: 'Attempted Murder', fine: 15000, time: 45 },
+                    { id: 2, title: 'Grand Theft Auto', fine: 5000, time: 20 },
+                    { id: 3, title: 'Evading Peace Officer', fine: 3000, time: 15 },
+                    { id: 4, title: 'Reckless Driving', fine: 1500, time: 0 },
+                    { id: 5, title: 'Possession of Class A', fine: 2000, time: 10 }
+                ],
+                reports: [
+                    { id: '5170', title: 'Fleeca Robbery', subtitle: 'Armed Robbery', type: 'INCIDENT', author: 'Jhonny Walker', date: '12/09/2025', summary: 'Suspects fled in black Sultan.', officers: [{id:'u4', name:'Rex Davis'}], civilians: [{id:'cid1', name:'Michael De Santa'}], vehicles: [{id:'XYZ', plate:'XYZ', name:'Sultan'}], criminals: [{id:'cid2', name:'Trevor Philips', charges:[]}], linked: [{id:'5168', title:'WEED PLANTS 🌿'}], images: ['https://placehold.co/100x60/334155/f8fafc?text=EVIDENCE+1'] },
+                    { id: '5168', title: 'WEED PLANTS 🌿', subtitle: 'Illegal Cultivation', type: 'REPORT', author: 'Rex Davis', date: '12/09/2025', summary: 'Found 20 plants behind Vinewood bowl.', officers: [{id:'u4', name:'Rex Davis'}], civilians: [], vehicles: [], criminals: [], linked: [], images: [] }
+                ],
+                mockCitizens: [ 
+                    { id: 'cid1', name: 'Michael De Santa', cid: '198402' },
+                    { id: 'cid2', name: 'Trevor Philips', cid: '198403' },
+                    { id: 'cid3', name: 'Franklin Clinton', cid: '198404' }
+                ],
+                mockVehicles: [
+                    { plate: 'XYZ', name: 'Sultan' }, 
+                    { plate: 'ABC', name: 'Adder' }
+                ],
+                briefings: [
+                    { id: 1, type: 'SASP', title: 'Mandatory Training Update', desc: 'New TASER certification required by EOD 15/01/2026. See internal portal for details.', author: 'CMD Staff', date: '12/01/2025' },
+                    { id: 2, type: 'DEPT', title: 'High Risk Gang Activity', desc: 'The Vagos motorcycle club has increased activity in Sandy Shores. Exercise caution.', author: 'Intel', date: '12/08/2025' }
+                ], 
+                warrants: [
+                    { id: 1001, name: 'Lester Crest', cid: '198301', crime: 'Federal Hacking, Bank Fraud', report: '9001', time: '12', status: 'Active', img: 'https://placehold.co/320x120/dc2626/fff?text=WANTED+PERSON+LC' },
+                    { id: 1002, name: 'Ken Rosenberg', cid: '198105', crime: 'Racketeering, Extortion', report: '8500', time: '8', status: 'Active', img: 'https://placehold.co/320x120/dc2626/fff?text=WANTED+PERSON+KR' }
+                ], 
+                bolos: [
+                    { id: 2001, vehicle: 'Black Sultan RS', plate: 'RS-901', color: 'Black', report: '5170', status: 'Active', img: 'https://placehold.co/320x120/f59e0b/000?text=BOLO+SULTAN+RS' },
+                    { id: 2002, vehicle: 'White Faggio', plate: 'FA-555', color: 'White', report: '5170', status: 'Active', img: 'https://placehold.co/320x120/f59e0b/000?text=BOLO+FAGGIO' }
+                ], 
+                inmates: [
+                    { id: 3001, name: 'Dante Brown', cid: '199512', time: '6', report: '6001', status: 'IN CUSTODY', img: 'https://placehold.co/40x40/1e293b/fff?text=DB' },
+                    { id: 3002, name: 'Chloe Davies', cid: '199803', time: '3', report: '6005', status: 'IN CUSTODY', img: 'https://placehold.co/40x40/1e293b/fff?text=CD' }
+                ], 
+                logs: [
+                    { time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}), text: 'System initialized. Using local mock data. (No Database)', timestamp: Date.now() }
+                ],
+
+                // Runtime state
+                currentUserUnit: null,
+                tempSearchType: null,
+                tempTargetId: null,
+                // Track current primary calls for the ticker
+                activePrimaryCalls: []
+            },
+            
+            init() {
+                this.state.currentUserUnit = this.state.units.find(u => u.id === currentUserId);
+                if (!this.state.currentUserUnit) {
+                    this.state.currentUserUnit = { id: currentUserId, callsign: '??', name: 'MOCK USER', status: '10-8', parent: null, radio: '1', label: 'OFFICER' };
+                    this.state.units.push(this.state.currentUserUnit);
+                }
+
+                // Initial UI rendering and intervals
+                this.renderReportList();
+                setInterval(() => this.clock(), 1000);
+                this.clock();
+                
+                // Perform initial render which calls renderUserProfile and renderDispatch
+                this.render();
+                
+                // Global click listeners for modals/menus
+                document.addEventListener('click', (e) => {
+                    const ctx = document.getElementById('ctx-menu');
+                    if (ctx.style.display === 'block' && !ctx.contains(e.target)) ctx.style.display = 'none';
+                    if (!e.target.closest('.status-dropdown')) document.getElementById('status-menu').classList.remove('show');
+                    
+                    document.querySelectorAll('.dots-dropdown').forEach(el => {
+                        if (el.classList.contains('show') && !e.target.closest('.dots-menu-btn') && !e.target.closest('.dots-dropdown')) {
+                            el.classList.remove('show');
+                            el.closest('.call-card')?.classList.remove('z-active'); // FIX 1: Clear Z-index
+                        }
+                    });
+                    
+                    if (e.target.classList.contains('modal-overlay')) {
+                        e.target.style.display = 'none';
+                    }
+                });
+
+            },
+
+            // --- Utility Functions (Time, Status, UI Helpers) ---
+
+            clock() {
+                const now = new Date();
+                const timeString = now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
+                this.state.time = timeString;
+                const el = document.getElementById('clock-time');
+                if(el) el.textContent = timeString;
+            },
+            
+            renderUserProfile() {
+                const unit = this.state.currentUserUnit;
+                if (!unit) {
+                    document.getElementById('user-name-display').textContent = 'Error';
+                    // document.getElementById('user-callsign-display').textContent = ''; // Removed due to error
+                    document.getElementById('user-rank-display').textContent = 'UNKNOWN'; 
+                    // document.getElementById('user-id-display').textContent = `UID: ${currentUserId}`; // Removed due to error
+                    return;
+                }
+
+                const rank = unit.label.split(',')[0].trim() || 'Officer';
+                
+                document.getElementById('user-rank-display').textContent = rank.toUpperCase();
+                document.getElementById('user-name-display').textContent = unit.name;
+                // document.getElementById('user-callsign-display').textContent = `(${unit.callsign})`; // Removed due to error
+                // document.getElementById('user-id-display').textContent = `UID: ${currentUserId} (Local)`; // Removed due to error
+                this.updateStatusDisplay(unit.status);
+            },
+            
+            updateStatusDisplay(s) {
+                const display = document.getElementById('status-display');
+                display.innerHTML = `<span class="icon-svg" style="font-size:0.6em;">●</span> ${s}`;
+                display.className = 'current-status'; 
+                if (s === '10-8') display.classList.add('st-green');
+                else if (s === '10-6') display.classList.add('st-yellow');
+                else display.classList.add('st-red');
+            },
+
+            setStatus(s) {
+                if (!this.state.currentUserUnit) return this.addLog("Error: Unit not found.");
+
+                const oldStatus = this.state.currentUserUnit.status;
+                const unitId = currentUserId;
+
+                // 1. Update Unit Status (local state only)
+                this.state.currentUserUnit.status = s;
+                this.updateStatusDisplay(s);
+
+                const unitIndex = this.state.units.findIndex(u => u.id === unitId);
+                if (unitIndex !== -1) this.state.units[unitIndex].status = s;
+
+                // 2. Handle BUSY Marker Call (Local logic only)
+                if (s === '10-6' && oldStatus !== '10-6') {
+                    // Create a generic busy call marker
+                    const busyCall = {
+                        id: Date.now(), // Use local timestamp as ID
+                        code: 'BUSY',
+                        title: 'ADMINISTRATIVE (10-6)',
+                        loc: 'HQ',
+                        attached: [unitId],
+                        alert: 'NONE', // Busy marker doesn't need alert color
+                        radio: this.state.currentUserUnit.radio,
+                        priority: 'Low',
+                        isBusyMarker: true,
+                        isPrimary: true,
+                        timestamp: Date.now(),
+                        docId: Date.now() // Mock docId for rendering consistency
+                    };
+                    this.state.calls.unshift(busyCall);
+                } else if (s !== '10-6' && oldStatus === '10-6') {
+                    // Remove busy marker call
+                    this.state.calls = this.state.calls.filter(c => !(c.isBusyMarker && c.attached.includes(unitId)));
+                }
+                
+                this.addLog(`Unit ${this.state.currentUserUnit.callsign} marked ${s}.`);
+                document.getElementById('status-menu').classList.remove('show');
+                this.render();
+            },
+
+            toggleStatusMenu() { document.getElementById('status-menu').classList.toggle('show'); },
+            
+            addLog(text) {
+                const logEntry = {
+                    time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}), 
+                    text: text,
+                    timestamp: Date.now()
+                };
+                this.state.logs.unshift(logEntry);
+                if (this.state.logs.length > 100) this.state.logs.pop(); // Keep log size small
+                this.renderMessages(); 
+            },
+            
+            clearLogs() {
+                this.showConfirmModal("Delete ALL dispatch logs?", () => {
+                    this.state.logs = [{ time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}), text: "Logs cleared by user.", timestamp: Date.now() }];
+                    this.renderMessages();
+                });
+            },
+
+            // --- View Switching ---
+            setView(v) {
+                document.querySelectorAll('.view-container').forEach(el => el.classList.add('hidden'));
+                document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+                
+                document.getElementById(`btn-${v.toLowerCase()}`).classList.add('active');
+
+                // Hide/Show Incident Bar based on view
+                document.getElementById('ticker-bar-container').classList.toggle('active', v === 'DISPATCH');
+
+                if(v === 'MDT') {
+                    document.getElementById('mdt-view').classList.remove('hidden');
+                    this.state.view = 'MDT';
+                    this.renderMdt(); 
+                } else if (v === 'DASHBOARD') {
+                    document.getElementById('dashboard-view').classList.remove('hidden');
+                    this.state.view = 'DASHBOARD';
+                    this.showDashboardSection(this.state.dashboardSection || 'home');
+                } else if (v === 'DISPATCH') {
+                    document.getElementById('dispatch-interface').classList.remove('hidden');
+                    this.state.view = 'DISPATCH';
+                    this.renderDispatch();
+                } else if (v === 'MESSAGES') {
+                    document.getElementById('messages-view').classList.remove('hidden');
+                    this.state.view = 'MESSAGES';
+                    this.renderMessages();
+                }
+            },
+
+            setMdtView(v) {
+                this.state.mdtView = v;
+                this.renderMdt(); 
+            },
+
+            renderMdt() {
+                document.querySelectorAll('.mdt-module').forEach(el => el.classList.remove('active'));
+                document.getElementById(`mdt-mod-${this.state.mdtView}`).classList.add('active');
+                
+                document.querySelectorAll('.mdt-nav-btn').forEach(btn => btn.classList.remove('active'));
+                const activeButton = document.querySelector(`.mdt-nav-btn[onclick="app.setMdtView('${this.state.mdtView}')"]`);
+                if(activeButton) activeButton.classList.add('active');
+
+                if(this.state.mdtView === 'ROSTER') {
+                    this.renderRoster();
+                }
+            },
+
+            renderMessages() {
+                const logContainer = document.getElementById('message-log-container');
+                logContainer.innerHTML = this.state.logs
+                    .sort((a, b) => b.timestamp - a.timestamp)
+                    .map(l => `<div class="log-entry anim-fade"><span class="log-time">${l.time}</span> <span class="log-text">${l.text}</span></div>`).join('');
+            },
+
+            // --- MDT/Report Logic (Local State) ---
+
+            renderRoster() {
+                const rList = document.getElementById('mdt-roster-list');
+                rList.innerHTML = this.state.units.map(u => `
+                    <div class="data-card" style="padding:15px;">
+                        <div style="font-weight:bold; font-size:1.1rem; margin-bottom:5px;">${u.callsign} - ${u.name}</div>
+                        <div style="color:#aaa; font-size:0.9rem;">Status: <span style="color:var(${u.status === '10-8' ? '--status-available' : u.status === '10-6' ? '--status-busy' : '--status-offline'})">${u.status}</span></div>
+                        <div style="color:#aaa; font-size:0.9rem;">Radio: ${u.radio}</div>
+                        <div style="color:${u.parent ? 'var(--accent-primary)' : 'var(--text-muted)'}; font-size:0.8rem;">${u.parent ? `Riding with: ${this.state.units.find(p => p.id === u.parent)?.callsign || 'N/A'}` : 'Solo'}</div>
+                    </div>
+                `).join('');
+            },
+
+            filterReports(type) {
+                this.state.reportFilter = type;
+                document.querySelectorAll('.report-filter-tag').forEach(el => {
+                    el.classList.toggle('active', el.innerText === type);
+                });
+                this.renderReportList();
+            },
+
+            renderReportList(searchTerm = '') {
+                const list = document.getElementById('report-list-container');
+                const filtered = this.state.reports.filter(r => {
+                    const filterMatch = this.state.reportFilter === 'ALL' || r.type === this.state.reportFilter;
+                    const searchMatch = !searchTerm || 
+                                            r.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                                            r.subtitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                                            r.id.toString().includes(searchTerm);
+                    return filterMatch && searchMatch;
+                });
+                
+                list.innerHTML = filtered
+                    .sort((a, b) => b.id - a.id) 
+                    .map(r => `
+                    <div class="recent-report-card ${this.state.activeReportId === r.id ? 'selected' : ''}" onclick="app.selectReport('${r.id}')">
+                        <div class="rr-header">
+                            <div class="rr-title">${r.title || 'Untitled Report'}</div>
+                            <div class="rr-tag ${r.type}">${r.type}</div>
+                        </div>
+                        <div class="rr-desc">${r.subtitle || r.title || 'No subtitle'}</div>
+                        <div class="rr-footer">
+                            <span>${r.author || 'Unknown'}</span>
+                            <span>#${r.id}</span>
+                        </div>
+                    </div>
+                `).join('');
+            },
+            
+            searchReports(val) {
+                this.renderReportList(val);
+            },
+
+            createNewReport() {
+                const newId = (Math.max(...this.state.reports.map(r => parseInt(r.id)), 0) + 1).toString().padStart(4, '0');
+                const newReport = {
+                    id: newId,
+                    title: 'New Incident Report',
+                    subtitle: 'Draft',
+                    type: 'REPORT',
+                    author: this.state.currentUserUnit.name || 'Anonymous',
+                    date: new Date().toLocaleDateString(),
+                    summary: '',
+                    officers: [], civilians: [], vehicles: [], criminals: [], linked: [], images: []
+                };
+                
+                this.state.reports.unshift(newReport);
+                this.addLog(`New Report #${newId} created.`);
+                this.selectReport(newId);
+                this.toggleReportEdit(true);
+            },
+
+            selectReport(id) {
+                this.state.activeReportId = id;
+                this.toggleReportEdit(false); 
+                this.renderReportList(); 
+                this.loadReportData(id);
+                document.getElementById('report-detail-view').style.display = 'flex';
+            },
+
+            loadReportData(id) {
+                const r = this.state.reports.find(x => x.id === id);
+                if(!r) return;
+
+                document.getElementById('rf-display-title').innerText = `Report #${r.id}`;
+                document.getElementById('rf-title').value = r.title || '';
+                document.getElementById('rf-subtitle').value = r.subtitle || '';
+                document.getElementById('rf-summary').value = r.summary || '';
+                
+                // Set Type Active
+                document.querySelectorAll('#rf-type-select .report-filter-tag').forEach(el => {
+                    el.classList.toggle('active', el.innerText === r.type);
+                });
+
+                // Render Lists
+                this.renderReportLists(r);
+            },
+
+            renderReportLists(r) {
+                // Helper to render simple list items with a delete button when editing is enabled
+                const renderList = (id, items, type) => {
+                    const container = document.getElementById(id);
+                    container.innerHTML = items.map(item => `
+                        <div class="rf-list-item anim-fade">
+                            <span>${item.name || item.plate || item.title || item.id}</span>
+                            <div style="display:flex; gap:5px; align-items:center;">
+                                ${type === 'CRIMINAL' ? `<button class="charges-btn ${this.state.isEditingReport ? '' : 'hidden'}" onclick="app.openChargeModal('${item.id}')">CHARGES</button>` : ''}
+                                <button class="btn-del-sm ${this.state.isEditingReport ? '' : 'hidden'}" onclick="app.removeItemFromReport('${id.substring(3).toLowerCase()}', '${item.id || item.plate}')">✖</button>
+                            </div>
+                        </div>
+                    `).join('');
+                };
+
+                renderList('rf-officers', r.officers || [], 'OFFICER');
+                renderList('rf-civilians', r.civilians || [], 'CIVILIAN');
+                renderList('rf-vehicles', r.vehicles || [], 'VEHICLE');
+                renderList('rf-criminals', r.criminals || [], 'CRIMINAL');
+                renderList('rf-linked', r.linked || [], 'REPORT');
+                
+                // Images
+                const imgContainer = document.getElementById('rf-images');
+                imgContainer.innerHTML = (r.images || []).map(url => `
+                    <div style="position:relative; display:inline-block;">
+                        <img src="${url}" class="briefing-img" onerror="this.onerror=null; this.src='https://placehold.co/60x60/334155/f8fafc?text=IMG'" style="height:60px; border-radius:4px; border:1px solid #555;" onclick="app.openLightbox('${url}')">
+                        <button class="btn-del-sm ${this.state.isEditingReport ? '' : 'hidden'}" style="position:absolute; top:-5px; right:-5px; background:#dc2626; color:white; border-radius:50%; width:18px; height:18px; line-height:1; font-size:10px;" onclick="app.removeItemFromReport('images', '${url}')">✖</button>
+                    </div>
+                `).join('');
+                
+                // Toggle ADD buttons based on edit state
+                document.querySelectorAll('.rf-btn-add').forEach(b => b.classList.toggle('hidden', !this.state.isEditingReport));
+            },
+
+            removeItemFromReport(listName, itemId) {
+                if (!this.state.isEditingReport) return;
+                this.showConfirmModal(`Remove item from ${listName}?`, () => {
+                    const r = this.state.reports.find(x => x.id === this.state.activeReportId);
+                    if (r) {
+                        let list = r[listName];
+                        if (list) {
+                            // Logic to handle unique identification (id, plate, or URL for images)
+                            list = list.filter(item => {
+                                if (listName === 'images') {
+                                    return item !== itemId; // item is the URL string
+                                }
+                                return (item.id || item.plate) !== itemId; // item is an object
+                            });
+                            r[listName] = list; // Update the report object
+                            this.addLog(`Removed item from ${listName} in Report #${r.id}.`);
+                            this.loadReportData(r.id);
+                        }
+                    }
+                });
+            },
+
+            toggleReportEdit(enable) {
+                this.state.isEditingReport = enable;
+                
+                // Inputs
+                document.querySelectorAll('.rf-input, .rf-textarea').forEach(el => el.disabled = !enable);
+                
+                // Buttons
+                const editBtn = document.getElementById('btn-edit-toggle');
+                const saveCont = document.getElementById('btn-save-cont');
+                const saveStop = document.getElementById('btn-save-stop');
+                
+                // Re-render lists to update delete button visibility
+                if (this.state.activeReportId) {
+                    this.loadReportData(this.state.activeReportId);
+                }
+
+                if(enable) {
+                    editBtn.classList.add('hidden');
+                    saveCont.classList.remove('hidden');
+                    saveStop.classList.remove('hidden');
+                    // Add buttons handled in renderReportLists/loadReportData
+                } else {
+                    editBtn.classList.remove('hidden');
+                    saveCont.classList.add('hidden');
+                    saveStop.classList.add('hidden');
+                    // Add buttons handled in renderReportLists/loadReportData
+                }
+            },
+
+            setReportType(type) {
+                if(!this.state.isEditingReport) return;
+                const r = this.state.reports.find(x => x.id === this.state.activeReportId);
+                if(r) {
+                    r.type = type;
+                    this.loadReportData(r.id); 
+                }
+            },
+
+            saveReport(stopEditing) {
+                const r = this.state.reports.find(x => x.id === this.state.activeReportId);
+                if(r) {
+                    r.title = document.getElementById('rf-title').value;
+                    r.subtitle = document.getElementById('rf-subtitle').value;
+                    r.summary = document.getElementById('rf-summary').value;
+                    this.addLog(`Report #${r.id} saved locally.`);
+                    this.renderReportList(); 
+                    if(stopEditing) this.toggleReportEdit(false);
+                }
+            },
+
+            deleteReport() {
+                this.showConfirmModal("Delete this report permanently?", () => {
+                    this.state.reports = this.state.reports.filter(r => r.id !== this.state.activeReportId);
+                    document.getElementById('report-detail-view').style.display = 'none';
+                    this.state.activeReportId = null;
+                    this.addLog(`Report deleted.`);
+                    this.renderReportList();
+                });
+            },
+
+            // --- SEARCH & ADD LOGIC ---
+            openSearchModal(type) {
+                if (!this.state.isEditingReport) return;
+                this.state.tempSearchType = type;
+                document.getElementById('modal-search').style.display = 'flex';
+                document.getElementById('search-modal-title').innerText = `Add ${type.toLowerCase()}`;
+                document.getElementById('search-input').value = '';
+                document.getElementById('search-results').innerHTML = '';
+                document.getElementById('search-input').focus();
+            },
+
+            runSearch(val) {
+                const type = this.state.tempSearchType;
+                const resultsCont = document.getElementById('search-results');
+                let results = [];
+                
+                if(!val) { resultsCont.innerHTML = ''; return; }
+                val = val.toLowerCase();
+
+                if(type === 'OFFICER') {
+                    results = this.state.units.filter(u => u.name.toLowerCase().includes(val) || u.callsign.toLowerCase().includes(val));
+                } else if(type === 'CIVILIAN' || type === 'CRIMINAL') {
+                    results = this.state.mockCitizens.filter(c => c.name.toLowerCase().includes(val) || c.cid.toLowerCase().includes(val));
+                } else if(type === 'VEHICLE') {
+                    results = this.state.mockVehicles.filter(v => v.plate.toLowerCase().includes(val) || v.name.toLowerCase().includes(val));
+                } else if(type === 'REPORT') {
+                    results = this.state.reports.filter(r => r.title.toLowerCase().includes(val) || r.id.toString().includes(val));
+                }
+
+                resultsCont.innerHTML = results.map(item => `
+                    <div class="rf-list-item" style="cursor:pointer;" onclick="app.addEntityToReport('${type}', '${item.id || item.plate}', '${item.name || item.title || item.plate}')">
+                        <span>${item.name || item.title || item.plate}</span>
+                        <button class="rf-btn-add">+</button>
+                    </div>
+                `).join('');
+            },
+            
+            addItem(type) {
+                if (!this.state.isEditingReport) return;
+                if (type === 'IMAGE') {
+                    this.showInputModal("Add Image URL", "", (url) => {
+                        if(url) {
+                            const r = this.state.reports.find(x => x.id === this.state.activeReportId);
+                            if (r) {
+                                r.images = r.images || [];
+                                r.images.push(url);
+                                this.loadReportData(r.id);
+                            }
+                        }
+                    }, "Paste a public image URL for evidence.");
+                }
+            },
+
+            addEntityToReport(type, id, name) {
+                const r = this.state.reports.find(x => x.id === this.state.activeReportId);
+                if (!r || !this.state.isEditingReport) return;
+
+                let item = { id: id, name: name }; 
+                let list = null;
+
+                if(type === 'OFFICER') { list = r.officers; }
+                else if(type === 'CIVILIAN') { list = r.civilians; }
+                else if(type === 'VEHICLE') { 
+                    list = r.vehicles; 
+                    item = { id: id, plate: id, make: name, name: name }; 
+                }
+                else if(type === 'CRIMINAL') { 
+                    list = r.criminals; 
+                    item = { id: id, name: name, charges: [] }; 
+                }
+                else if(type === 'REPORT') { 
+                    list = r.linked; 
+                    item = { id: id, title: name }; 
+                } else { return; }
+
+                if (list) list.push(item);
+
+                document.getElementById('modal-search').style.display = 'none';
+                this.loadReportData(r.id);
+            },
+
+            // --- CHARGES LOGIC (Still Mock) ---
+            openChargeModal(criminalId) {
+                this.state.tempTargetId = criminalId;
+                document.getElementById('modal-charges').style.display = 'flex';
+                document.getElementById('charges-search').value = '';
+                this.filterCharges('');
+            },
+
+            filterCharges(val) {
+                const list = document.getElementById('charges-list');
+                const filtered = this.state.penalCodes.filter(pc => pc.title.toLowerCase().includes(val.toLowerCase()));
+                
+                list.innerHTML = filtered.map(pc => `
+                    <div class="rf-list-item anim-fade" style="cursor:pointer; background:#1e293b; border:1px solid #334155;" onclick="app.applyCharge('${pc.title}', ${pc.fine}, ${pc.time})">
+                        <div style="font-weight:700;">${pc.title}</div>
+                        <div style="font-size:0.8rem; color:#aaa;">$${pc.fine} | ${pc.time}m</div>
+                    </div>
+                `).join('');
+            },
+
+            applyCharge(chargeTitle, fine, time) {
+                const criminalId = this.state.tempTargetId;
+                const report = this.state.reports.find(x => x.id === this.state.activeReportId);
+
+                if (!report || !criminalId) return;
+
+                let criminal = (report.criminals || []).find(c => c.id === criminalId);
+                
+                if (criminal) {
+                    const newCharge = { title: chargeTitle, fine: fine, time: time };
+                    criminal.charges.push(newCharge);
+                    this.showInfoModal(`Charge '${chargeTitle}' added to ${criminal.name}.`);
+                    document.getElementById('modal-charges').style.display = 'none';
+                } else {
+                    console.error("Criminal not found in report for ID:", criminalId);
+                }
+            },
+            
+            showInfoModal(msg) {
+                const modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-title').textContent = "Notification";
+                document.getElementById('confirm-msg').textContent = msg;
+                document.getElementById('confirm-btn-yes').style.display = 'none';
+                document.getElementById('confirm-modal-cancel').textContent = 'OK';
+                modal.style.display = 'flex';
+                document.getElementById('confirm-modal-cancel').onclick = () => modal.style.display = 'none';
+            },
+
+            // --- DASHBOARD RENDERING & LOGIC ---
+            showDashboardSection(section) {
+                this.state.dashboardSection = section; 
+                document.querySelectorAll('.dash-section').forEach(el => el.classList.remove('active'));
+                document.getElementById('dash-home').style.display = 'none';
+                if (section === 'home') {
+                    document.getElementById('dash-home').style.display = 'flex';
+                } else {
+                    document.getElementById(`dash-${section}`).classList.add('active');
+                    this.renderDashboard(section); // Re-render content when section is opened
+                }
+            },
+
+            renderDashboard(section) {
+                if (section === 'briefings') {
+                    const saspList = document.getElementById('briefings-sasp');
+                    const deptList = document.getElementById('briefings-dept');
+                    
+                    saspList.innerHTML = this.state.briefings.filter(b => b.type === 'SASP').map(b => this.createBriefingHTML(b)).join('');
+                    if (saspList.innerHTML === '') saspList.innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">No SASP bulletins found.</div>';
+                    
+                    deptList.innerHTML = this.state.briefings.filter(b => b.type === 'DEPT').map(b => this.createBriefingHTML(b)).join('');
+                    if (deptList.innerHTML === '') deptList.innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">No Department bulletins found.</div>';
+                    
+                } else if (section === 'alerts') {
+                    const wList = document.getElementById('warrants-list');
+                    wList.innerHTML = this.state.warrants.map(w => this.createAlertCardHTML(w, 'warrants')).join('');
+                    if (wList.innerHTML === '') wList.innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">No active warrants.</div>';
+
+                    const bList = document.getElementById('bolos-list');
+                    bList.innerHTML = this.state.bolos.map(b => this.createAlertCardHTML(b, 'bolos')).join('');
+                    if (bList.innerHTML === '') bList.innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">No active BOLOs.</div>';
+
+                } else if (section === 'doc') {
+                    const inmateList = document.getElementById('inmates-list');
+                    inmateList.innerHTML = this.state.inmates.map(i => this.createAlertCardHTML(i, 'inmates')).join('');
+                    if (inmateList.innerHTML === '') inmateList.innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 10px; font-style: italic;">No inmates currently in custody.</div>';
+                    
+                    // Mock DOC Roster
+                    const docRoster = document.getElementById('doc-roster-list');
+                    // Mock doc officers are just 10-8 units with specific labels/callsigns
+                    const docUnits = this.state.units.filter(u => u.status === '10-8' && (u.label.includes('DOC') || u.callsign.startsWith('D-')));
+                    
+                    docRoster.innerHTML = docUnits.length > 0 ? 
+                        docUnits.map(u => `<div class="unit-row st-8" style="border-left-color: var(--status-available); cursor: default;">
+                            <div class="unit-left"><span class="unit-callsign-box">${u.callsign}</span><span class="unit-name">${u.name}</span></div>
+                        </div>`).join('') :
+                        '<div style="color: var(--text-muted); text-align: center; padding: 20px; font-style: italic;">No DOC units currently identified.</div>';
+
+                } else if (section === 'sop') {
+                    // SOP content remains placeholder for now
+                    document.getElementById('dash-sop').querySelector('.dash-content').innerHTML = 
+                        '<div style="color: var(--text-muted); text-align: center; padding: 40px; font-style: italic;">Standard Operating Procedures documentation is under construction.</div>';
+                }
+            },
+
+            createBriefingHTML(b) {
+                return `
+                    <div class="briefing-item anim-fade">
+                        <button class="btn-del-sm" onclick="app.deleteItem('briefings', ${b.id})">✖</button>
+                        <div class="briefing-title">${b.title}</div>
+                        <div class="briefing-body">${b.desc}</div>
+                        ${b.img ? `<img src="${b.img}" class="briefing-img" onerror="this.onerror=null; this.src='https://placehold.co/300x200/333/fff?text=Image+Not+Found'" onclick="app.openLightbox('${b.img}')">` : ''}
+                        <div class="alert-meta" style="margin-top: 5px;">Posted by ${b.author} on ${b.date}</div>
+                    </div>
+                `;
+            },
+            
+            createAlertCardHTML(item, type) {
+                const isWarrant = type === 'warrants';
+                const isBolo = type === 'bolos';
+                const isInmate = type === 'inmates';
+                
+                const borderColor = isWarrant ? 'var(--prio-crit)' : isBolo ? 'var(--prio-high)' : 'var(--prio-low)';
+                
+                let title = '';
+                let metaHtml = '';
+                let statusClass = '';
+                let statusText = '';
+
+                // --- DATA EXTRACTION ---
+                if (isWarrant) {
+                    title = item.name;
+                    metaHtml = `<div class="alert-meta">CID: <span style="font-weight:600;">${item.cid}</span></div>
+                                 <div class="alert-meta">Crime: ${item.crime}</div>
+                                 <div class="alert-meta">Report: #${item.report} | Time: ${item.time}</div>`;
+                    statusClass = 'red';
+                    statusText = item.status;
+                } else if (isBolo) {
+                    // Title set to vehicle name for large display
+                    title = `${item.vehicle}`; 
+                    metaHtml = `<div class="alert-meta">Plate: <span style="font-weight:600; color:white;">${item.plate}</span></div>
+                                 <div class="alert-meta">Color: ${item.color}</div>
+                                 <div class="alert-meta">Report: #${item.report}</div>`;
+                    statusClass = 'yellow';
+                    statusText = item.status;
+                } else if (isInmate) {
+                    title = item.name;
+                    metaHtml = `<div class="alert-meta">CID: ${item.cid}</div>
+                                 <div class="alert-meta">Report: #${item.report}</div>
+                                 <div class="alert-meta">Sentence: <span style="font-weight:600; color:var(--status-available)">${item.time}</span></div>`;
+                    statusClass = 'green';
+                    statusText = 'IN CUSTODY';
+                }
+
+                // --- RENDERING ---
+                
+                // Vertical Card Layout for Warrants and BOLOs
+                if (isWarrant || isBolo) {
+                    const photoSrc = item.img || (isWarrant ? 'https://placehold.co/320x120/555/eee?text=WANTED+PERSON' : 'https://placehold.co/320x120/555/eee?text=BOLO+VEHICLE');
+                    
+                    return `
+                        <div class="alert-card-vertical anim-fade" style="border-left-color: ${borderColor};">
+                            <img class="alert-photo" src="${photoSrc}" onerror="this.onerror=null; this.src='${photoSrc}'" alt="${title}">
+                            <div class="alert-details">
+                                <div class="alert-title">${title}</div>
+                                <div style="font-size: 0.8rem; color: ${borderColor}; font-weight: 700; margin-bottom: 10px; text-transform: uppercase;">${isWarrant ? 'Warrant Active' : 'Be On Look Out (BOLO)'}</div>
+                                ${metaHtml}
+                                <div class="modal-actions" style="margin-top:10px; justify-content: flex-start;">
+                                    <button class="btn rf-btn-edit" onclick="app.openAlertStatusModal(${item.id}, '${type}')">Manage Status</button>
+                                </div>
+                            </div>
+                            <span class="alert-status ${statusClass}">
+                                ${statusText}
+                            </span>
+                            <button class="btn-del-sm" onclick="app.deleteItem('${type}', ${item.id})">✖</button>
+                        </div>
+                    `;
+                }
+
+                // Horizontal Card Layout for Inmates (Original format preserved)
+                const cardClass = isInmate ? 'inmate-row' : 'alert-card';
+                return `
+                    <div class="${cardClass}" style="border-left-color: ${borderColor};">
+                        <img class="alert-photo" src="${item.img}" onerror="this.onerror=null; this.src='https://placehold.co/40x40/334155/f8fafc?text=IMG';" alt="${title}">
+                        <div class="alert-details">
+                            <div class="alert-title">${title}</div>
+                            ${metaHtml}
+                        </div>
+                        <span class="alert-status ${statusClass}">
+                            ${statusText}
+                        </span>
+                        <button class="btn-del-sm" style="position:absolute; top: 2px; right: 2px;" onclick="app.deleteItem('${type}', ${item.id})">✖</button>
+                    </div>
+                `;
+            },
+
+            openAlertStatusModal(id, type) {
+                const modal = document.getElementById('alert-status-modal');
+                const contentDiv = document.getElementById('alert-status-content');
+                const collection = this.state[type];
+                const item = collection.find(i => i.id === id);
+                if (!item) return this.showInfoModal('Item not found.');
+
+                const isWarrant = type === 'warrants';
+                const title = isWarrant ? `Manage Warrant: ${item.name}` : `Manage BOLO: ${item.vehicle || item.plate}`;
+                
+                // Define actions based on type
+                const statusOptions = isWarrant 
+                    ? [
+                        { value: 'Active', label: 'Active', color: 'var(--status-offline)' }, 
+                        { value: 'Served', label: 'Served / Cleared', color: 'var(--status-available)' }, 
+                        { value: 'Inactive', label: 'Inactive / Void', color: 'var(--status-busy)' }
+                    ]
+                    : [
+                        { value: 'Active', label: 'Active BOLO', color: 'var(--status-busy)' }, 
+                        { value: 'Cleared', label: 'Cleared', color: 'var(--status-available)' },
+                        { value: 'Deleted', label: 'Deleted / Expired', color: 'var(--status-offline)' }
+                    ];
+
+                let optionsHtml = statusOptions.map(opt => `
+                    <button class="btn" style="background:${opt.color}; width:100%; margin-bottom:10px;" 
+                        onclick="app.updateAlertStatus(${id}, '${type}', '${opt.value}')">
+                        Set Status: ${opt.label}
+                    </button>
+                `).join('');
+
+                const deleteButton = `<button class="btn" style="background:var(--status-panic); width:100%; margin-top:15px;" 
+                    onclick="app.deleteItem('${type}', ${id})">
+                    Permanently Delete Alert
+                </button>`;
+
+                document.getElementById('alert-status-title').textContent = title;
+                contentDiv.innerHTML = `
+                    <div style="font-size:0.9rem; color:#ccc; margin-bottom:15px;">
+                        Current Status: <span style="font-weight:bold;">${item.status}</span>
+                    </div>
+                    ${optionsHtml}
+                    <div class="ctx-divider"></div>
+                    ${deleteButton}
+                `;
+                modal.style.display = 'flex';
+            },
+
+            updateAlertStatus(id, type, newStatus) {
+                const collection = this.state[type];
+                const index = collection.findIndex(i => i.id === id);
+                
+                if (index !== -1) {
+                    collection[index].status = newStatus;
+                    
+                    // Logic to remove from live list if status is terminal (Served, Cleared, Inactive, Deleted)
+                    const terminalStatuses = ['Served', 'Cleared', 'Inactive', 'Deleted'];
+                    if (terminalStatuses.includes(newStatus)) {
+                        this.state[type] = collection.filter(i => i.id !== id);
+                        this.addLog(`${type.slice(0, -1).toUpperCase()} #${id} status changed to ${newStatus} and removed from Active Alerts.`);
+                    } else {
+                         this.addLog(`${type.slice(0, -1).toUpperCase()} #${id} status changed to ${newStatus}.`);
+                    }
+                }
+                document.getElementById('alert-status-modal').style.display = 'none';
+                this.renderDashboard(this.state.dashboardSection);
+            },
+
+            switchAlertTab(tab) {
+                // Not used in the current dual-column layout but kept for potential future use
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                document.getElementById(`tab-${tab}`).classList.add('active');
+                // The actual rendering is handled by renderDashboard('alerts')
+                this.renderDashboard('alerts');
+            },
+
+            openLightbox(src) {
+                if(!src) return;
+                const lb = document.getElementById('lightbox');
+                const imgEl = document.getElementById('lightbox-img');
+                if (!imgEl) {
+                    const img = document.createElement('img');
+                    img.id = 'lightbox-img';
+                    img.src = src;
+                    lb.appendChild(img);
+                } else {
+                    imgEl.src = src;
+                }
+                lb.style.display = 'flex';
+            },
+
+            showConfirmModal(msg, onYes) {
+                const modal = document.getElementById('confirm-modal');
+                document.getElementById('confirm-title').textContent = "Confirm Action";
+                document.getElementById('confirm-msg').textContent = msg;
+                document.getElementById('confirm-btn-yes').style.display = 'inline-block';
+                document.getElementById('confirm-modal-cancel').textContent = 'No';
+                modal.style.display = 'flex';
+                document.getElementById('confirm-btn-yes').onclick = () => {
+                    onYes();
+                    modal.style.display = 'none';
+                };
+            },
+
+            deleteItem(collectionName, id) {
+                this.showConfirmModal(`Delete item #${id} from ${collectionName}? This action is permanent.`, () => {
+                    this.state[collectionName] = this.state[collectionName].filter(i => i.id !== id);
+                    this.renderDashboard(this.state.dashboardSection);
+                    this.addLog(`Item deleted from ${collectionName}: #${id}`);
+                });
+            },
+
+            // --- Form Submitters (Local State) ---
+            submitBriefing() {
+                const title = document.getElementById('nb-title').value;
+                const desc = document.getElementById('nb-desc').value;
+                const img = document.getElementById('nb-img').value;
+                const type = document.getElementById('nb-type').value;
+                if(!title || !desc) return this.showInfoModal('Title and Description required.');
+                
+                this.state.briefings.unshift({ 
+                    id: Date.now(), title, desc, img, type, 
+                    author: this.state.currentUserUnit?.name || 'Dispatcher',
+                    date: new Date().toLocaleDateString()
+                });
+                this.closeModalAndRender('briefings');
+                this.addLog(`New Briefing posted: ${title}`);
+            },
+            submitWarrant() {
+                const name = document.getElementById('nw-name').value;
+                const cid = document.getElementById('nw-cid').value;
+                const crime = document.getElementById('nw-crime').value;
+                const report = document.getElementById('nw-report').value;
+                const time = document.getElementById('nw-time').value;
+                const img = document.getElementById('nw-img').value;
+                if(!name || !crime) return this.showInfoModal('Name and Crime required.');
+                
+                this.state.warrants.unshift({ 
+                    id: Date.now(), name, cid, crime, report, img,
+                    time: time + ' Months', 
+                    status: 'Active'
+                });
+                this.closeModalAndRender('alerts');
+                this.addLog(`New Warrant issued for ${name}.`);
+            },
+            submitBolo() {
+                const veh = document.getElementById('nbo-veh').value;
+                const plate = `T${Math.floor(Math.random() * 900) + 100} ${Math.floor(Math.random() * 9)}`
+                const color = document.getElementById('nbo-color').value;
+                const report = document.getElementById('nbo-report').value;
+                const img = document.getElementById('nbo-img').value;
+                if(!veh) return this.showInfoModal('Vehicle Name required.');
+                
+                this.state.bolos.unshift({ 
+                    id: Date.now(), vehicle: veh, plate: plate, color, report, img,
+                    status: 'Active'
+                });
+                this.closeModalAndRender('alerts');
+                this.addLog(`New BOLO issued for ${veh}.`);
+            },
+            submitInmate() {
+                const name = document.getElementById('ni-name').value;
+                const cid = document.getElementById('ni-cid').value;
+                const time = document.getElementById('ni-time').value;
+                const report = document.getElementById('ni-report').value;
+                const img = document.getElementById('ni-img').value;
+                if(!name || !time) return this.showInfoModal('Name and Time required.');
+                
+                this.state.inmates.unshift({ 
+                    id: Date.now(), name, cid, report, img,
+                    time: time + ' Months', 
+                });
+                this.closeModalAndRender('doc');
+                this.addLog(`Inmate ${name} processed for ${time} months.`);
+            },
+            closeModalAndRender(section) {
+                document.getElementById('modal-overlay').style.display = 'none';
+                this.renderDashboard(section);
+            },
+
+            // --- Dispatch Logic (Local State) ---
+
+            detachFromAllCalls(unitId) {
+                // Find and remove unitId from all attached arrays
+                this.state.calls.forEach(c => {
+                    const index = (c.attached || []).indexOf(unitId);
+                    if (index > -1) {
+                        c.attached.splice(index, 1);
+                    }
+                    // Also detach ridealongs
+                    const children = this.state.units.filter(u => u.parent === unitId);
+                    children.forEach(child => {
+                         const childIndex = (c.attached || []).indexOf(child.id);
+                         if (childIndex > -1) {
+                            c.attached.splice(childIndex, 1);
+                         }
+                    });
+                });
+            },
+
+            showInputModal(title, currentValue, onSave, desc) {
+                const modal = document.getElementById('input-modal');
+                document.getElementById('input-modal-title').textContent = title;
+                document.getElementById('input-modal-desc').textContent = desc || '';
+                const input = document.getElementById('input-modal-value');
+                input.value = currentValue || '';
+                modal.style.display = 'flex';
+                input.focus();
+
+                document.getElementById('input-modal-submit').onclick = () => {
+                    onSave(input.value); 
+                    modal.style.display = 'none';
+                };
+            },
+
+            showAssignModal(targetUnitId) {
+                const modal = document.getElementById('assign-modal');
+                const list = document.getElementById('assign-list');
+                list.innerHTML = '';
+                
+                // Units that are 10-8 (Available) and solo
+                const parents = this.state.units.filter(u => u.id !== targetUnitId && u.parent === null && u.status === '10-8');
+                
+                if(parents.length === 0) list.innerHTML = '<div style="padding:10px; color:#999;">No available units to ride with.</div>';
+                else {
+                    parents.forEach(p => {
+                        const row = document.createElement('div');
+                        row.className = 'unit-row st-8';
+                        row.style.cursor = 'pointer';
+                        row.innerHTML = `<span style="font-weight:bold;">${p.callsign}</span> ${p.name}`;
+                        row.onclick = () => {
+                            const unit = this.state.units.find(u => u.id === targetUnitId);
+                            if(unit) {
+                                unit.parent = p.id;
+                                this.addLog(`${unit.callsign} assigned to ride with ${p.callsign}`);
+                                modal.style.display = 'none';
+                                this.render();
+                            }
+                        };
+                        list.appendChild(row);
+                    });
+                }
+                modal.style.display = 'flex';
+            },
+
+            dragStart(e, id) { 
+                this.state.dragId = id; 
+                e.dataTransfer.effectAllowed = 'move'; 
+                setTimeout(() => e.target.style.opacity = '0.5', 0); 
+            },
+            dragEnd(e) { e.target.style.opacity = '1'; this.state.dragId = null; },
+
+            dropOnUnit(e, targetId) { 
+                e.preventDefault(); e.stopPropagation(); 
+
+                const dragId = this.state.dragId; 
+                if (!dragId || dragId === targetId) return; 
+                
+                const draggedUnit = this.state.units.find(u => u.id === dragId);
+                const targetUnit = this.state.units.find(u => u.id === targetId);
+
+                if (draggedUnit && targetUnit) {
+                    draggedUnit.parent = targetId;
+                    this.addLog(`${draggedUnit.callsign} assigned to ride with ${targetUnit.callsign}`);
+                    this.render();
+                }
+            },
+
+            dropOnCall(e, callId) { 
+                e.preventDefault(); 
+
+                const dragId = this.state.dragId; 
+                if (!dragId) return; 
+
+                const draggedUnit = this.state.units.find(u => u.id === dragId);
+                const call = this.state.calls.find(c => c.id == callId);
+                if (!draggedUnit || !call) return;
+                
+                
+                // 1. Detach from all existing calls and set unit parent to null
+                this.detachFromAllCalls(draggedUnit.id);
+                draggedUnit.parent = null;
+                
+                // 2. Prepare units to attach (dragged unit + its children)
+                const unitsToAttach = [draggedUnit.id];
+                const rideAlongs = this.state.units.filter(u => u.parent === draggedUnit.id);
+                rideAlongs.forEach(ra => unitsToAttach.push(ra.id));
+
+                // 3. Attach units to the new call and update unit radio 
+                unitsToAttach.forEach(uid => {
+                    if (!(call.attached || []).includes(uid)) {
+                        call.attached.push(uid);
+                    }
+                    const u = this.state.units.find(unit => unit.id === uid);
+                    if (u) {
+                        u.status = '10-6'; // Set to busy/on scene
+                        if (call.radio) {
+                            u.radio = call.radio;
+                        }
+                    }
+                });
+                
+                this.addLog(`${draggedUnit.callsign} attached to incident ${call.code}.`);
+                this.render();
+            },
+
+            toggleAttach(callId) {
+                const u1 = currentUserId;
+                const targetCall = this.state.calls.find(c => c.id == callId);
+                const myUnit = this.state.currentUserUnit;
+                if (!targetCall || !myUnit) return;
+                
+                // Determine the primary call to attach to (in case it's an alert marker)
+                let primaryCall = targetCall;
+                
+                if (targetCall.isAlertMarker && targetCall.originCallId) {
+                    primaryCall = this.state.calls.find(c => c.id == targetCall.originCallId);
+                }
+                
+                if (!primaryCall) {
+                    this.addLog("Primary call not found for attachment.");
+                    return;
+                }
+
+                const myChildren = this.state.units.filter(u => u.parent === u1).map(u => u.id);
+                const unitsToToggle = [u1, ...myChildren];
+                const amIAttached = (primaryCall.attached || []).includes(u1);
+                
+                if (amIAttached) {
+                    // DETACH
+                    unitsToToggle.forEach(uid => {
+                         const index = primaryCall.attached.indexOf(uid);
+                         if (index > -1) primaryCall.attached.splice(index, 1);
+                         
+                         const unitToUpdate = this.state.units.find(u => u.id === uid);
+                         if(unitToUpdate) {
+                             unitToUpdate.status = '10-8';
+                             unitToUpdate.radio = '1';
+                         }
+                    });
+                    this.addLog(`Unit ${myUnit.callsign} detached from call #${primaryCall.id}.`);
+                } else {
+                    // ATTACH
+                    
+                    // Enforce unit limit for high priority
+                    const isHighPriority = primaryCall.alert === 'RED' || primaryCall.alert === 'YELLOW';
+                    if (isHighPriority) {
+                        const maxUnits = 10;
+                        const currentAttachedCount = (primaryCall.attached || []).length;
+                        const unitsJoiningCount = unitsToToggle.length;
+                        if (currentAttachedCount + unitsJoiningCount > maxUnits) {
+                            this.showInfoModal(`Attachment denied: Call capped at ${maxUnits} units. Current: ${currentAttachedCount}.`);
+                            return; 
+                        }
+                    }
+
+                    // Detach from everything else first
+                    this.detachFromAllCalls(u1);
+                    myUnit.parent = null; 
+                    
+                    // Attach to this call
+                    unitsToToggle.forEach(uid => {
+                        if (!primaryCall.attached.includes(uid)) {
+                            primaryCall.attached.push(uid);
+                        }
+                         const unitToUpdate = this.state.units.find(u => u.id === uid);
+                         if(unitToUpdate) {
+                             unitToUpdate.status = '10-6'; 
+                             unitToUpdate.radio = primaryCall.radio || '1';
+                         }
+                    });
+                    
+                    this.addLog(`Unit ${myUnit.callsign} attached to call #${primaryCall.id}.`);
+                    
+                    // Automatically clear the alert marker call once responded to (if applicable)
+                    if (targetCall.isAlertMarker) {
+                         this.state.calls = this.state.calls.filter(c => c.id != targetCall.id);
+                    }
+                }
+                this.render();
+            },
+
+
+            ctxAction(act, id, arg) {
+                const unit = this.state.units.find(x => x.id === id);
+                const call = this.state.calls.find(c => c.id == id); // Note: Call is local mock ID
+                
+                if (act.startsWith('unit-')) {
+                    if (!unit) return;
+
+                    switch(act) {
+                        case 'unit-duty': 
+                            const newStatus = unit.status === '10-8' ? '10-7' : '10-8';
+                            this.setStatusForOtherUnit(unit, newStatus);
+                            this.render();
+                            break;
+                        case 'unit-radio': 
+                            this.showInputModal("Set Radio Channel", unit.radio, (val) => { 
+                                unit.radio = val; 
+                                this.addLog(`Unit ${unit.callsign} radio updated to ${val}`);
+                                this.render();
+                            }, "Channel Number (0-11)"); 
+                            break;
+                        case 'unit-callsign': 
+                            this.showInputModal("Set Callsign", unit.callsign, (val) => { 
+                                unit.callsign = val; 
+                                this.addLog(`Unit ${unit.callsign} renamed to ${val}`);
+                                this.render();
+                            }); 
+                            break;
+                        case 'unit-label': 
+                            this.showInputModal("Set Unit Label(s)", unit.label, (val) => { 
+                                unit.label = val; 
+                                this.addLog(`Unit ${unit.callsign} labels updated`);
+                                this.render();
+                            }, "Separate multiple labels with commas (e.g. K9, FTO)"); 
+                            break;
+                        case 'unit-unassign': 
+                            unit.parent = null; 
+                            this.addLog(`${unit.callsign} unassigned (solo)`); 
+                            this.render();
+                            break;
+                        case 'unit-assign': 
+                            this.showAssignModal(id); 
+                            break;
+                        case 'unit-waypoint': 
+                            this.addLog(`Waypoint set to unit ${unit.callsign}`); 
+                            break;
+                    }
+                } else if (act.startsWith('call-')) {
+                    if (!call) return;
+                    
+                    switch(act) {
+                        case 'call-code4': 
+                            this.showConfirmModal("Clear Call (Code 4)?", () => { 
+                                this.state.calls = this.state.calls.filter(c => c.id != id && c.originCallId != id);
+                                this.addLog(`Call cleared (Code 4): ${call.code}`); 
+                                this.render();
+                            }); 
+                            break;
+                        case 'call-78': case 'call-77': 
+                            this.toggleCallAlert(call, act === 'call-78');
+                            break;
+                        case 'call-rename': 
+                            this.showInputModal("Rename Incident", call.title, (val) => { 
+                                call.title = val; 
+                                this.render();
+                            }); 
+                            break;
+                        case 'call-radio': 
+                            this.showInputModal("Set Incident Radio", call.radio, (val) => { 
+                                call.radio = val;
+                                // Update attached units' radios
+                                (call.attached || []).forEach(uid => {
+                                    const attachedUnit = this.state.units.find(u => u.id === uid);
+                                    if(attachedUnit) attachedUnit.radio = val;
+                                });
+                                this.addLog(`Incident radio set to ${val} - All units synced.`);
+                                this.render();
+                            }, "Channel Number (0-11)"); 
+                            break;
+                        case 'call-waypoint': 
+                            this.addLog(`Waypoint set to incident ${call.code}`); 
+                            break;
+                    }
+                } else if (act === 'inc-attach') {
+                    this.toggleAttach(id);
+                } else if (act === 'ticker-rename') { // New Ticker actions
+                    const callId = this.state.activePrimaryCalls[arg];
+                    const targetCall = this.state.calls.find(c => c.id === callId);
+                    if (!targetCall) return this.showInfoModal("No active call selected.");
+                    
+                    this.showInputModal("Rename Incident", targetCall.title, (val) => { 
+                        targetCall.title = val; 
+                        this.render();
+                    });
+                } else if (act === 'ticker-radio') {
+                    const callId = this.state.activePrimaryCalls[arg];
+                    const targetCall = this.state.calls.find(c => c.id === callId);
+                    if (!targetCall) return this.showInfoModal("No active call selected.");
+
+                    this.showInputModal("Set Incident Radio", targetCall.radio, (val) => { 
+                        targetCall.radio = val;
+                        // Update attached units' radios
+                        (targetCall.attached || []).forEach(uid => {
+                            const attachedUnit = this.state.units.find(u => u.id === uid);
+                            if(attachedUnit) attachedUnit.radio = val;
+                        });
+                        this.addLog(`Incident radio set to ${val} - All units synced.`);
+                        this.render();
+                    }, "Channel Number (0-11)"); 
+
+                } else if (act === 'ticker-delete') {
+                    const callId = this.state.activePrimaryCalls[arg];
+                    const targetCall = this.state.calls.find(c => c.id === callId);
+                    if (!targetCall) return this.showInfoModal("No active call selected.");
+
+                    this.showConfirmModal(`Clear Call (Code 4): ${targetCall.title}?`, () => { 
+                        this.state.calls = this.state.calls.filter(c => c.id != callId && c.originCallId != callId);
+                        this.addLog(`Call cleared (Code 4): ${targetCall.code}`); 
+                        this.render();
+                    }); 
+                }
+                
+                // FIX 1: Clear Z-index on closing menu
+                document.querySelectorAll('.call-card.z-active').forEach(el => el.classList.remove('z-active'));
+
+                document.getElementById('ctx-menu').style.display = 'none';
+            },
+
+            setStatusForOtherUnit(unit, newStatus) {
+                if (unit.id === currentUserId) {
+                    // Use the dedicated current user function if it's the local unit
+                    return this.setStatus(newStatus);
+                }
+                
+                const oldStatus = unit.status;
+                unit.status = newStatus;
+
+                if (newStatus === '10-6' && oldStatus !== '10-6') {
+                    // Create a generic busy call marker for the unit
+                     const busyCall = {
+                        id: Date.now(), 
+                        code: 'BUSY',
+                        title: `ADMINISTRATIVE (10-6) - ${unit.callsign}`,
+                        loc: 'HQ',
+                        attached: [unit.id],
+                        alert: 'NONE',
+                        radio: unit.radio,
+                        priority: 'Low',
+                        isBusyMarker: true,
+                        isPrimary: true,
+                        timestamp: Date.now(),
+                        docId: Date.now()
+                    };
+                    this.state.calls.unshift(busyCall);
+                } else if (newStatus !== '10-6' && oldStatus === '10-6') {
+                    // Remove busy marker call
+                    this.state.calls = this.state.calls.filter(c => !(c.isBusyMarker && c.attached.includes(unit.id)));
+                }
+
+                this.addLog(`Unit ${unit.callsign} status updated to ${newStatus}`);
+            },
+
+            toggleCallAlert(call, isPanic) {
+                const code = isPanic ? 'RED' : 'YELLOW';
+                const newAlert = call.alert === code ? 'NONE' : code;
+                
+                call.alert = newAlert;
+
+                // Remove existing marker calls related to this incident
+                this.state.calls = this.state.calls.filter(c => !(c.isAlertMarker && c.originCallId == call.id));
+                
+                if (newAlert !== 'NONE') {
+                    const reqId = Date.now();
+                    const req = { 
+                        id: reqId,
+                        code: isPanic ? '10-78' : '10-77', 
+                        title: `${isPanic ? 'PANIC BUTTON' : 'BACKUP REQUEST'}: ${call.code} (${call.title})`, 
+                        loc: call.loc, 
+                        attached: [], 
+                        alert: code, 
+                        radio: call.radio, 
+                        priority: isPanic ? 'Critical' : 'High', 
+                        vehicle: isPanic ? 'Officer Needs Help' : 'Backup Requested', 
+                        direction: 'N/A',
+                        isAlertMarker: true,
+                        originCallId: call.id, // Link to the primary incident (using its internal ID)
+                        isPrimary: false,
+                        timestamp: reqId,
+                        docId: reqId
+                    }; 
+                    this.state.calls.unshift(req);
+                    this.addLog(`!!! ${isPanic ? '10-78 PANIC' : '10-77 BACKUP'} TRIGGERED ON ${call.code} !!!`);
+                }
+
+                this.render();
+            },
+            
+            showCtx(e, type, id) { 
+                e.preventDefault(); 
+                const menu = document.getElementById('ctx-menu'); 
+                
+                let x = e.clientX;
+                let y = e.clientY;
+
+                if (x + 200 > window.innerWidth) x = window.innerWidth - 200;
+                if (y + 300 > window.innerHeight) y = window.innerHeight - 300;
+
+
+                menu.style.top = `${y}px`; 
+                menu.style.left = `${x}px`; 
+                menu.style.display = 'block'; 
+                let html = ''; 
+                
+                if (type === 'unit') { 
+                    const u = this.state.units.find(x => x.id === id); 
+                    if (!u) return;
+                    html = `<div class="ctx-header">UNIT: ${u.callsign}</div>
+                            ${u.parent ? `<div class="ctx-item text-red" onclick="app.ctxAction('unit-unassign', '${id}')">Unassign (Solo)</div>` : `<div class="ctx-item" onclick="app.ctxAction('unit-assign', '${id}')">Assign to Unit...</div>`}
+                            <div class="ctx-divider"></div>
+                            <div class="ctx-item" onclick="app.ctxAction('unit-radio', '${id}')">Set Radio</div>
+                            <div class="ctx-item" onclick="app.ctxAction('unit-callsign', '${id}')">Set Callsign</div>
+                            <div class="ctx-item" onclick="app.ctxAction('unit-label', '${id}')">Set Label</div>
+                            <div class="ctx-item" onclick="app.ctxAction('unit-waypoint', '${id}')">Set Waypoint</div>
+                            <div class="ctx-divider"></div>
+                            <div class="ctx-item" onclick="app.ctxAction('unit-duty', '${id}')">Toggle Duty (${u.status === '10-8' ? '10-7' : '10-8'})</div>`; 
+                } else if (type === 'call') { 
+                    const c = this.state.calls.find(x => x.docId === id);
+                    if (!c) return;
+                    const panicText = c.alert === 'RED' ? 'End 10-78' : 'Request 10-78';
+                    const backupText = c.alert === 'YELLOW' ? 'End 10-77' : 'Request 10-77';
+
+                    html = `<div class="ctx-header">INCIDENT: ${c.code}</div>
+                            <div class="ctx-item" onclick="app.ctxAction('call-radio', '${c.id}')">Set Radio</div>
+                            <div class="ctx-item" onclick="app.ctxAction('call-rename', '${c.id}')">Rename Incident</div>
+                            <div class="ctx-divider"></div>
+                            <div class="ctx-item text-yellow" onclick="app.ctxAction('call-77', '${c.id}')">${backupText}</div>
+                            <div class="ctx-item text-red" onclick="app.ctxAction('call-78', '${c.id}')">${panicText}</div>
+                            <div class="ctx-divider"></div>
+                            <div class="ctx-item" onclick="app.ctxAction('call-code4', '${c.id}')">Code 4 (Clear)</div>`;
+                } else if (type === 'incoming') { 
+                    html = `<div class="ctx-header">PENDING</div>
+                            <div class="ctx-item" onclick="app.ctxAction('inc-attach', '${id}')">Attach</div>
+                            <div class="ctx-divider"></div>
+                            <div class="ctx-item text-red" onclick="app.ctxAction('call-code4', '${id}')">Delete</div>`; 
+                } else if (type === 'ticker') { // New Ticker Context Menu
+                    if(this.state.activePrimaryCalls.length === 0) {
+                        html = `<div class="ctx-header">NO ACTIVE CALLS</div>`;
+                    } else {
+                        // Create context menu items for each active call
+                        const activeCallItems = this.state.activePrimaryCalls.map((callId, index) => {
+                            const c = this.state.calls.find(c => c.id === callId);
+                            if (!c) return '';
+                            return `<div class="ctx-header" style="color:var(--text-main); font-size:0.8rem; margin-top: 8px;">${c.title} (Radio ${c.radio})</div>
+                                    <div class="ctx-item" onclick="app.ctxAction('ticker-rename', 0, ${index})">Rename</div>
+                                    <div class="ctx-item" onclick="app.ctxAction('ticker-radio', 0, ${index})">Set Radio</div>
+                                    <div class="ctx-item text-red" onclick="app.ctxAction('ticker-delete', 0, ${index})">Code 4 (Clear)</div>`;
+                        }).join('<div class="ctx-divider"></div>');
+
+                        html = activeCallItems;
+                    }
+                }
+                menu.innerHTML = html; 
+            },
+
+            toggleDotsMenu(e, callDocId) { 
+                e.stopPropagation(); 
+                
+                // FIX 1: Clear Z-index on all others before showing the new one
+                document.querySelectorAll('.dots-dropdown').forEach(el => {
+                     el.classList.remove('show'); 
+                     el.closest('.call-card')?.classList.remove('z-active');
+                }); 
+                
+                const menu = document.getElementById(`dots-${callDocId}`); 
+                if(menu) {
+                    menu.classList.toggle('show'); 
+                    // FIX 1: Toggle z-index on parent card
+                    if(menu.classList.contains('show')) {
+                        menu.closest('.call-card')?.classList.add('z-active');
+                    } else {
+                        menu.closest('.call-card')?.classList.remove('z-active');
+                    }
+                } 
+            },
+
+            openModal(type) {
+                const overlay = document.getElementById('modal-overlay');
+                let content = '';
+                
+                if (type === 'new-call') {
+                    // Simplified form as requested
+                    content = `<div class="modal-content"><div class="modal-title">Create New Call</div><div class="form-group"><label>Incident Name / Description</label><input type="text" id="nc-title" placeholder="Description of incident"></div><div class="form-group"><label>Radio Channel (0-11)</label><input type="text" id="nc-radio" placeholder="1" value="1"></div><div class="modal-actions"><button class="btn btn-cancel" onclick="document.getElementById('modal-overlay').style.display='none'">Cancel</button><button class="btn btn-submit" onclick="app.submitNewCall()">Create Call</button></div></div>`;
+                } else if (type === 'new-briefing') {
+                    content = `<div class="modal-content"><div class="modal-title">Create Briefing</div><div class="form-group"><label>Bulletin Type</label><select id="nb-type"><option value="SASP">SASP General</option><option value="DEPT">Department Specific</option></select></div><div class="form-group"><label>Title</label><input type="text" id="nb-title"></div><div class="form-group"><label>Description</label><textarea id="nb-desc"></textarea></div><div class="form-group"><label>Image URL (Optional)</label><input type="text" id="nb-img" placeholder="https://..."></div><div class="modal-actions"><button class="btn btn-cancel" onclick="document.getElementById('modal-overlay').style.display='none'">Cancel</button><button class="btn btn-submit" onclick="app.submitBriefing()">Create</button></div></div>`;
+                } else if (type === 'new-warrant') {
+                    content = `<div class="modal-content"><div class="modal-title">Create Warrant</div><div class="form-group"><label>Person Name</label><input type="text" id="nw-name"></div><div class="form-group"><label>Citizen ID</label><input type="text" id="nw-cid"></div><div class="form-group"><label>Major Crime</label><input type="text" id="nw-crime"></div><div class="form-group"><label>Linked Report #</label><input type="text" id="nw-report"></div><div class="form-group"><label>Jail Time (Months)</label><input type="number" id="nw-time"></div><div class="form-group"><label>Mugshot URL (Optional)</label><input type="text" id="nw-img"></div><div class="modal-actions"><button class="btn btn-cancel" onclick="document.getElementById('modal-overlay').style.display='none'">Cancel</button><button class="btn btn-submit" onclick="app.submitWarrant()">Create</button></div></div>`;
+                } else if (type === 'new-bolo') {
+                    content = `<div class="modal-content"><div class="modal-title">Create BOLO</div><div class="form-group"><label>Vehicle Name/Model</label><input type="text" id="nbo-veh"></div><div class="form-group"><label>Color</label><input type="text" id="nbo-color"></div><div class="form-group"><label>Report #</label><input type="text" id="nbo-report"></div><div class="form-group"><label>Image URL (Optional)</label><input type="text" id="nbo-img"></div><div class="modal-actions"><button class="btn btn-cancel" onclick="document.getElementById('modal-overlay').style.display='none'">Cancel</button><button class="btn btn-submit" onclick="app.submitBolo()">Create</button></div></div>`;
+                } else if (type === 'new-inmate') {
+                    content = `<div class="modal-content"><div class="modal-title">Process Inmate</div><div class="form-group"><label>Name</label><input type="text" id="ni-name"></div><div class="form-group"><label>Citizen ID</label><input type="text" id="ni-cid"></div><div class="form-group"><label>Jail Time (Months)</label><input type="number" id="ni-time"></div><div class="form-group"><label>Report #</label><input type="text" id="ni-report"></div><div class="form-group"><label>Photo URL (Optional)</label><input type="text" id="ni-img"></div><div class="modal-actions"><button class="btn btn-cancel" onclick="document.getElementById('modal-overlay').style.display='none'">Cancel</button><button class="btn btn-submit" onclick="app.submitInmate()">Process</button></div></div>`;
+                }
+                overlay.innerHTML = content;
+                overlay.style.display = 'flex';
+                const firstInput = overlay.querySelector('input, textarea, select');
+                if(firstInput) setTimeout(() => firstInput.focus(), 52); // Timeout to ensure focus after display
+            },
+
+            submitNewCall() {
+                const title = document.getElementById('nc-title').value;
+                const radio = document.getElementById('nc-radio').value;
+                
+                if (!title) return this.showInfoModal("Incident Name/Description is required");
+                
+                const newId = Date.now();
+                const newCall = { 
+                    id: newId, 
+                    code: '10-00', 
+                    title: title, 
+                    loc: 'Dispatch Generated', // Hardcoded default
+                    attached: [], 
+                    alert: 'NONE', 
+                    radio: radio || '1', 
+                    priority: 'Medium', // Hardcoded default
+                    vehicle: 'N/A', 
+                    direction: 'N/A',
+                    timestamp: newId,
+                    isPrimary: true,
+                    docId: newId
+                };
+                
+                this.state.calls.unshift(newCall);
+                this.addLog(`Call generated: ${title}`);
+                document.getElementById('modal-overlay').style.display = 'none';
+                this.render();
+            },
+
+            render() {
+                this.renderUserProfile();
+                if (this.state.view === 'DISPATCH') this.renderDispatch();
+                else document.getElementById('ticker-bar-container').classList.remove('active'); // Hide ticker bar outside dispatch
+                
+                if (this.state.view === 'MDT') this.renderMdt();
+                if (this.state.view === 'DASHBOARD') this.renderDashboard(this.state.dashboardSection);
+                if (this.state.view === 'MESSAGES') this.renderMessages();
+            },
+
+            renderDispatch() {
+                if (!this.state.isAuthReady) {
+                    document.getElementById('ticker-content').textContent = "System Initializing...";
+                    return;
+                }
+                
+                document.getElementById('ticker-bar-container').classList.add('active'); // Show ticker bar in dispatch
+
+
+                const availableCont = document.getElementById('list-available');
+                const unavailCont = document.getElementById('list-unavailable');
+                availableCont.innerHTML = '';
+                unavailCont.innerHTML = '';
+                
+                const isAttached = (uid) => this.state.calls.some(c => (c.attached || []).includes(uid));
+                
+                let unitsUnavailableCount = 0;
+
+                this.state.units
+                    .sort((a, b) => a.callsign.localeCompare(b.callsign))
+                    .forEach(u => {
+                        if (u.parent) return; // Only display parent units or solo units
+                        const attached = isAttached(u.id);
+                        if (attached) return; // Only display unattached units here
+                        
+                        const el = this.createUnitEl(u);
+                        el.classList.add('anim-fade');
+                        if (u.status === '10-8') {
+                            availableCont.appendChild(el);
+                        }
+                        else {
+                            unavailCont.appendChild(el);
+                            unitsUnavailableCount++;
+                        }
+                    });
+                    
+                // Collapse the Unavailable section if it's empty
+                const unavailHeader = document.getElementById('header-unavailable');
+                unavailHeader.style.display = unitsUnavailableCount > 0 ? 'flex' : 'none';
+                unavailCont.style.display = unitsUnavailableCount > 0 ? 'flex' : 'none';
+
+
+                const activeCont = document.getElementById('active-calls-container');
+                const incomingCont = document.getElementById('incoming-calls-container');
+                activeCont.innerHTML = '';
+                incomingCont.innerHTML = '';
+                const activeTickerText = [];
+                this.state.activePrimaryCalls = []; // Reset active call list for ticker context menu
+
+                this.state.calls
+                    .sort((a, b) => b.timestamp - a.timestamp) 
+                    .forEach(c => {
+                        
+                        // Separate calls into Active and Incoming
+                        const hasAttachedUnits = (c.attached || []).length > 0;
+                        
+                        // Active: Primary calls with attachments
+                        const isDisplayedActive = c.isPrimary && hasAttachedUnits && !c.isBusyMarker;
+                        
+                        // Incoming: Primary calls with no attachments OR Alert marker calls (10-77/78)
+                        const isDisplayedIncoming = (!hasAttachedUnits && c.isPrimary) || c.isAlertMarker;
+
+                        if (isDisplayedActive) { 
+                            // Ticker content update
+                            activeTickerText.push(`[R ${c.radio || '??'}] ${c.title}`);
+                            this.state.activePrimaryCalls.push(c.id);
+
+                            let alertClass = '';
+                            if (c.alert === 'RED') alertClass = 'alert-red';
+                            if (c.alert === 'YELLOW') alertClass = 'alert-yellow';
+                            
+                            const div = document.createElement('div');
+                            div.className = `call-card ${alertClass} anim-slide`;
+                            div.ondragover = (e) => e.preventDefault();
+                            div.ondrop = (e) => this.dropOnCall(e, c.id); // Use c.id now
+                            
+                            let unitsHtml = '';
+                            // Only include parent units in the primary call view
+                            (c.attached || []).forEach(uid => { 
+                                const u = this.state.units.find(x => x.id === uid); 
+                                if (u && !u.parent) unitsHtml += this.renderActiveUnitRow(u, c.attached); 
+                            });
+                            
+                            const amIAttached = (c.attached || []).includes(currentUserId);
+                            const panicText = c.alert === 'RED' ? 'End 10-78' : 'Request 10-78';
+                            const backupText = c.alert === 'YELLOW' ? 'End 10-77' : 'Request 10-77';
+                            
+                            // Determine code color based on priority
+                            let codeColor = 'code-green';
+                            if (c.priority === 'High' || c.priority === 'Critical') codeColor = 'code-orange';
+                            if (c.priority === 'Critical') codeColor = 'code-red';
+                            
+                            div.innerHTML = `<div class="call-top"><div class="call-code-box"><span class="call-code-badge ${codeColor}">${c.code}</span><span class="call-title">${c.title}</span></div><div class="call-stats"><div class="stat-badge"><svg class="stat-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg> ${c.attached.length}</div><div class="stat-badge"><svg class="stat-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C7.58 2 4 4.24 4 7v10c0 2.76 3.58 5 8 5s8-2.24 8-5V7c0-2.76-3.58-5-8-5zm0 2c2.42 0 4.68.67 6.12 1.76L10.24 13.62 5.88 5.76C7.32 4.67 9.58 4 12 4z"/></svg> ${c.radio || '-'}</div><div style="position:relative;"><button class="dots-menu-btn" onclick="app.toggleDotsMenu(event, '${c.id}')">⋮</button><div id="dots-${c.id}" class="dots-dropdown"><div class="ctx-item" onclick="app.ctxAction('call-radio', '${c.id}')">Set Radio</div><div class="ctx-item" onclick="app.ctxAction('call-rename', '${c.id}')">Rename Incident</div><div class="ctx-divider"></div><div class="ctx-item text-yellow" onclick="app.ctxAction('call-77', '${c.id}')">${backupText}</div><div class="ctx-item text-red" onclick="app.ctxAction('call-78', '${c.id}')">${panicText}</div><div class="ctx-divider"></div> <div class="ctx-item" onclick="app.ctxAction('call-code4', '${c.id}')">Code 4 (Clear)</div></div></div></div></div><div class="call-details-loc">📍 ${c.loc}</div><div class="attached-units">${unitsHtml || '<div class="attached-placeholder">Drag units here</div>'}</div><div class="call-actions"><button class="btn-attach ${amIAttached ? 'active' : ''}" onclick="app.toggleAttach('${c.id}')">${amIAttached ? 'DETACH' : 'ATTACH'}</button></div>`;
+                            activeCont.appendChild(div);
+
+                        } else if (isDisplayedIncoming) { 
+                            // INCOMING CALLS
+                            const div = document.createElement('div');
+                            div.className = `incoming-card anim-slide`;
+                            div.ondragover = (e) => e.preventDefault();
+                            div.ondrop = (e) => this.dropOnCall(e, c.id);
+                            div.oncontextmenu = (e) => this.showCtx(e, 'incoming', c.id);
+                            
+                            let codeColor = 'code-green';
+                            if(c.priority === 'High') codeColor = 'code-orange';
+                            if(c.priority === 'Critical') codeColor = 'code-red';
+                            
+                            const buttonText = c.isAlertMarker ? "RESPOND ALERT" : "Respond";
+
+                            div.innerHTML = `<div class="inc-header"><div style="display:flex; align-items:center;"><span class="inc-code ${codeColor}">${c.code}</span><span class="inc-title">${c.title}</span></div><button class="btn-respond" onclick="app.toggleAttach('${c.id}')">${buttonText}</button></div><div class="inc-grid"><div class="inc-info-item"><svg class="icon-svg" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg><span>Just Now</span></div><div class="inc-info-item"><svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg><span>${c.loc}</span></div><div class="inc-info-item"><svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg><span>${c.direction || 'Unknown'}</span></div><div class="inc-info-item"><svg class="icon-svg" viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg><span>${c.vehicle || 'Unknown'}</span></div></div>`;
+                            incomingCont.appendChild(div);
+                        }
+                    });
+                
+                // Update the ticker with simplified format
+                document.getElementById('ticker-content').innerHTML = activeTickerText.length > 0 ? activeTickerText.join(' &nbsp;&nbsp;&nbsp;&bull;&nbsp;&nbsp;&nbsp; ') : "System Online. Monitoring frequencies...";
+            },
+
+            renderLabels(labelStr) { if(!labelStr) return ''; return labelStr.split(',').map(s => `<span class="unit-label-tag">${s.trim()}</span>`).join(' '); },
+            createUnitEl(u) { 
+                const div = document.createElement('div'); 
+                div.className = `unit-row`; 
+                if (u.status === '10-8') div.classList.add('st-8'); 
+                else if (u.status === '10-6') div.classList.add('st-6'); 
+                else div.classList.add('st-7'); 
+                div.draggable = true; 
+                div.ondragstart = (e) => this.dragStart(e, u.id); 
+                div.ondragend = (e) => this.dragEnd(e); 
+                div.ondrop = (e) => this.dropOnUnit(e, u.id); 
+                div.oncontextmenu = (e) => this.showCtx(e, 'unit', u.id); 
+                
+                // SVG for shield/unit icon (Fixed truncated path)
+                const unitIcon = `<svg class="unit-badge-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zM12 7c1.4 0 2.8 1.1 2.8 2.5V11c.6 0 1.2.6 1.2 1.2v3.5c0 .7-.6 1.3-1.2 1.3H9.2c-.6 0-1.2-.6-1.2-1.2v-3.5c0-.7.6-1.2 1.2-1.2V9.5C9.2 8.1 10.6 7 12 7zm0 1c-.8 0-1.5.7-1.5 1.5V11h3V9.5c0-.8-.7-1.5-1.5-1.5z"/></svg>`;
+
+                div.innerHTML = `<div class="unit-left">${unitIcon}<span class="unit-callsign-box">${u.callsign}</span>${this.renderLabels(u.label)}<span class="unit-name">${u.name}</span></div>${u.status === '10-8' ? `<div class="unit-right"><span class="unit-radio">${u.radio}</span></div>` : ''}`; 
+                
+                const children = this.state.units.filter(child => child.parent === u.id); 
+                if (children.length > 0) { 
+                    const container = document.createElement('div'); 
+                    container.appendChild(div); 
+                    children.forEach(child => { 
+                        const childDiv = document.createElement('div'); 
+                        childDiv.className = 'unit-row ride-along'; 
+                        childDiv.draggable = true; 
+                        childDiv.ondragstart = (e) => this.dragStart(e, child.id); 
+                        childDiv.oncontextmenu = (e) => this.showCtx(e, 'unit', child.id); 
+                        // SVG for shield/unit icon (child, slightly smaller in container)
+                        const childIcon = `<svg class="unit-badge-icon" style="width:16px;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zM12 7c1.4 0 2.8 1.1 2.8 2.5V11c.6 0 1.2.6 1.2 1.2v3.5c0 .7-.6 1.3-1.2 1.3H9.2c-.6 0-1.2-.6-1.2-1.2v-3.5c0-.7.6-1.2 1.2-1.2V9.5C9.2 8.1 10.6 7 12 7zm0 1c-.8 0-1.5.7-1.5 1.5V11h3V9.5c0-.8-.7-1.5-1.5-1.5z"/></svg>`;
+                        childDiv.innerHTML = `<div class="unit-left"><span style="opacity:0.5; margin-right:4px;">↳</span>${childIcon}<span class="unit-callsign-box" style="font-size:0.85em; min-width:35px;">${child.callsign}</span>${this.renderLabels(child.label)}<span class="unit-name" style="font-size:0.9em;">${child.name}</span></div><div class="unit-right"><span class="unit-radio">${child.radio}</span></div>`; 
+                        container.appendChild(childDiv); 
+                    }); 
+                    return container; 
+                } 
+                return div; 
+            },
+            renderActiveUnitRow(u, attachedSet) { 
+                const children = this.state.units.filter(child => child.parent === u.id && attachedSet.includes(child.id)); 
+                
+                // SVG for shield/unit icon (parent)
+                const unitIcon = `<svg class="unit-badge-icon" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zM12 7c1.4 0 2.8 1.1 2.8 2.5V11c.6 0 1.2.6 1.2 1.2v3.5c0 .7-.6 1.3-1.2 1.3H9.2c-.6 0-1.2-.6-1.2-1.2v-3.5c0-.7.6-1.2 1.2-1.2V9.5C9.2 8.1 10.6 7 12 7zm0 1c-.8 0-1.5.7-1.5 1.5V11h3V9.5c0-.8-.7-1.5-1.5-1.5z"/></svg>`;
+                
+                let html = `<div class="attached-row" draggable="true" ondragstart="app.dragStart(event, '${u.id}')" ondrop="app.dropOnUnit(event, '${u.id}')" ondragover="event.preventDefault()" oncontextmenu="app.showCtx(event, 'unit', '${u.id}')"><div class="unit-left">${unitIcon}<span class="unit-callsign-box">${u.callsign}</span>${this.renderLabels(u.label)}<span class="unit-name">${u.name}</span></div><div class="unit-right"><span class="unit-radio">${u.radio}</span></div></div>`; 
+                
+                children.forEach(c => { 
+                    // SVG for shield/unit icon (child, slightly smaller in container)
+                    const childIcon = `<svg class="unit-badge-icon" style="width:16px;" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zM12 7c1.4 0 2.8 1.1 2.8 2.5V11c.6 0 1.2.6 1.2 1.2v3.5c0 .7-.6 1.3-1.2 1.3H9.2c-.6 0-1.2-.6-1.2-1.2v-3.5c0-.7.6-1.2 1.2-1.2V9.5C9.2 8.1 10.6 7 12 7zm0 1c-.8 0-1.5.7-1.5 1.5V11h3V9.5c0-.8-.7-1.5-1.5-1.5z"/></svg>`;
+
+                    // Changed render for ridealongs to include radio
+                    html += `<div class="attached-row child" draggable="true" ondragstart="app.dragStart(event, '${c.id}')" oncontextmenu="app.showCtx(event, 'unit', '${c.id}')"><div class="unit-left"><span style="opacity:0.5; margin-right:4px;">↳</span>${childIcon}<span class="unit-callsign-box" style="font-size:0.85em; min-width:35px;">${c.callsign}</span>${this.renderLabels(c.label)}<span class="unit-name">${c.name}</span></div><div class="unit-right"><span class="unit-radio">${c.radio}</span></div></div>`; 
+                }); 
+                return html; 
+            }
+        };
+
+        window.onload = () => app.init();
+    </script>
+</body>
+</html>
